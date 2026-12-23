@@ -329,6 +329,13 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
 
   // ── 方向：0 = +x（畫面右下）、1 = +y（畫面左下）、2 = -x（畫面左上）、3 = -y（畫面右上）──
   BH.DIRS = [{ x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }, { x: 0, y: -1 }];
+  // 建築的朝向（門朝 BH.DIRS 的哪一個方向）：只認 0–3；其他值照 v0.01 的規則（真值 = 1、假值 = 0），舊存檔與舊呼叫都不變。
+  BH.rot = r => (r === 2 || r === 3 ? r : r ? 1 : 0);
+  // 門外的那一格。佔地永遠是 w × h（不隨朝向交換）：0 → (x + w, y + (h >> 1))、1 → (x + (w >> 1), y + h)、2 → (x − 1, y + (h >> 1))、3 → (x + (w >> 1), y − 1)
+  BH.doorTile = (x, y, w, h, rot) => {
+    rot = BH.rot(rot);
+    return rot === 0 ? { x: x + w, y: y + (h >> 1) } : rot === 1 ? { x: x + (w >> 1), y: y + h } : rot === 2 ? { x: x - 1, y: y + (h >> 1) } : { x: x + (w >> 1), y: y - 1 };
+  };
 
   // ── 可存檔的亂數（mulberry32）：亂數狀態放在傳入物件的 .rng（uint32），存讀檔後序列不變 ──
   BH.RNG = {
@@ -371,7 +378,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
   const BH = globalThis.BH = globalThis.BH || {};
   const D = BH.Data = {};
 
-  D.VERSION = 'v0.01';
+  D.VERSION = 'v0.02';
   D.TITLE = 'Bellhaven';
   D.SUBTITLE = '鐘樓下的第一盞燈';
   D.SAVE_KEY = 'bellhaven.save.v1';
@@ -421,6 +428,23 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     { id: 7, key: 'elm',     name: '老榆樹', blocks: true },               // 地標，永不砍伐；孩子在樹下玩
     { id: 8, key: 'spring',  name: '泉眼',   blocks: true },               // 地標；井要蓋在泉眼或河邊附近
   ];
+
+  // ── 整地（v0.02）：玩家用「清除」標記、或蓋在上面時自動列入的東西 ──
+  // state.map.clear 每格一個數字（這個欄位在第一次標記時才建立，舊存檔沒有）：0 沒有、1 要清除、2 清完後鋪土路。
+  // time：一名成人清掉它要幾模擬秒；pose：動作；verb：寫進想法的動詞；soft：低矮的花草，蓋房子或鋪路時直接踩平，不必另外清。
+  // 清除的收穫：成樹 → 原木 TREE_LOGS 份；幼樹、樹樁 → 木柴 1 份；野果叢 → 叢上剩的野菜果（最多 2 份，冬天沒有）。岩石清完變成草地。
+  // 老榆樹、泉眼、河水、淺灘、舊石基、受保護的樹不能清。
+  D.CLEAR = {
+    tree:    { name: '成樹',   time: 22, pose: 'chop',   verb: '砍掉' },
+    young:   { name: '幼樹',   time: 10, pose: 'chop',   verb: '砍掉' },
+    sapling: { name: '樹苗',   time: 4,  pose: 'gather', verb: '拔掉' },
+    stump:   { name: '樹樁',   time: 8,  pose: 'pick',   verb: '挖掉' },
+    bush:    { name: '野果叢', time: 5,  pose: 'gather', verb: '清掉' },
+    reeds:   { name: '蘆葦',   time: 3,  pose: 'gather', verb: '割掉', soft: true },
+    flowers: { name: '野花',   time: 2,  pose: 'gather', verb: '拔掉', soft: true },
+    stones:  { name: '碎石',   time: 10, pose: 'pick',   verb: '搬開' },
+    rock:    { name: '岩石',   time: 40, pose: 'pick',   verb: '敲碎' },
+  };
 
   // ── 貨物 ──
   // food：吃一份可抵一人一日的份數。onsite：只能在產地食用，不搬運。
@@ -488,7 +512,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     { cat: '住宅', items: [{ tool: 'build', key: 'house' }] },
     { cat: '公共', items: [{ tool: 'build', key: 'well' }, { tool: 'build', key: 'kitchen' }, { tool: 'build', key: 'warehouse' }] },
     { cat: '產業', items: [{ tool: 'build', key: 'forager' }, { tool: 'build', key: 'lumber' }, { tool: 'farm', key: 'farm' }, { tool: 'build', key: 'mill' }, { tool: 'build', key: 'bakery' }] },
-    { cat: '整地', items: [{ tool: 'protect', name: '護樹' }, { tool: 'demolish', name: '拆除' }] },
+    { cat: '整地', items: [{ tool: 'clear', name: '清除', icon: 'clearing' }, { tool: 'protect', name: '護樹' }, { tool: 'demolish', name: '拆除' }] },
   ];
 
   // ── 職業 ──
@@ -517,7 +541,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     acc: ['none', 'scarf', 'hat', 'hood', 'satchel', 'redbag'],   // 私人用品；換職業也保留
   };
   // 姿勢：模擬設定 person.pose，畫面依此選動畫
-  D.POSES = ['idle', 'walk', 'chop', 'hammer', 'hoe', 'sow', 'gather', 'stir', 'knead', 'draw', 'eat', 'sit', 'chat', 'play', 'shiver', 'wave'];
+  D.POSES = ['idle', 'walk', 'chop', 'hammer', 'hoe', 'sow', 'gather', 'stir', 'knead', 'draw', 'eat', 'sit', 'chat', 'play', 'shiver', 'wave', 'pick'];   // pick：掄鶴嘴鋤（整地，v0.02）
   // 手上或肩上的東西：person.carry = { good, n } 或 null；畫面用 D.GOODS[good].carryAs 決定畫法
   D.CARRY_KINDS = ['log', 'firewood', 'bucket', 'sack', 'basket', 'crate'];
 
@@ -575,6 +599,8 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     FORAGE_TIME: 18, FORAGE_YIELD: 2, FORAGE_WINTER: 0.3, BUSH_MAX: 8, BUSH_REGROW_PER_DAY: 3,
     CHOP_TIME: 22, TREE_LOGS: 2, TREE_FIREWOOD: 2, TREE_GROW_PER_DAY: 12, STUMP_REPLANT_DAYS: 1,
     SPLIT_TIME: 8, SPLIT_FIREWOOD: 2,   // 伐木場的原木夠多時：把 1 份原木劈成 2 份木柴
+    // 整地（玩家標記的）：同時最多這個比例的雜工去清；保底（排在搬貨之前）1 人；標記達 CLEAR_FLOOR_MARKS 處且雜工 ≥ 4 時 2 人，達 4 倍且雜工 ≥ 7 時 3 人（I.clearFloor）
+    CLEAR_SHARE: 0.5, CLEAR_FLOOR_MARKS: 8,
     FLOUR_ENOUGH: 40,                   // 全村的麵粉到這個數就暫時不磨（免得麵粉把存放處塞滿）
     FARM_TILL: 6, FARM_SOW: 4, FARM_GROW_DAYS: 1.6, FARM_HARVEST: 5, FARM_YIELD: 2, FARM_FERTILE_BONUS: 1,  // 每格
     WELL_DRAW_TIME: 5,
@@ -597,7 +623,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
 //   相同種子永遠得到相同結果（只用 BH.RNG）。內部生成後用 validate 檢查，不合格就換衍生種子重來。
 // BH.World.validate(result) → { ok, problems: [中文說明…], metrics: {各項距離與數量} }
 // BH.World.waterSide(map, x, y, w, h) → 佔地緊鄰河水的那一面（BH.DIRS 索引），沒有回傳 -1
-// BH.World.doorStrip(key, x, y, rot) → 門那一面外側的整排格子 [{x,y}…]
+// BH.World.doorStrip(key, x, y, rot) → 門那一面外側的整排格子 [{x,y}…]（rot 0–3 = 門朝 BH.DIRS 的哪一個方向）
 // BH.World.footprint(pb) → { x, y, w, h }
 //
 // 版面（北在上，y 由北往南；x 由西往東）：
@@ -644,11 +670,12 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     return { x: pb.x, y: pb.y, w: def.w, h: def.h };
   }
   const rectCenter = r => ({ x: r.x + (r.w - 1) / 2, y: r.y + (r.h - 1) / 2 });
-  // 門那一面外側的整排格子：rot 0 在 +x 面，rot 1 在 +y 面
+  // 門那一面外側的整排格子：rot 0 在 +x 面，1 在 +y 面，2 在 −x 面，3 在 −y 面（BH.DIRS 的順序）
   function doorStrip(key, x, y, rot) {
     const def = D.BUILDINGS[key] || { w: 1, h: 1 }, out = [];
-    if (rot) for (let i = 0; i < def.w; i++) out.push({ x: x + i, y: y + def.h });
-    else for (let i = 0; i < def.h; i++) out.push({ x: x + def.w, y: y + i });
+    rot = BH.rot(rot);
+    if (rot & 1) for (let i = 0; i < def.w; i++) out.push({ x: x + i, y: rot === 1 ? y + def.h : y - 1 });
+    else for (let i = 0; i < def.h; i++) out.push({ x: rot === 0 ? x + def.w : x - 1, y: y + i });
     return out;
   }
   // 佔地四面各有幾格碰到某種地形
@@ -1074,7 +1101,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
       if (!D.BUILDINGS[pb.key]) { bad('prebuilt 有未知的建築 ' + pb.key); return done(); }
       if (byKey[pb.key]) bad('prebuilt 重複：' + pb.key);
       byKey[pb.key] = pb;
-      if (pb.rot !== 0 && pb.rot !== 1) bad(pb.key + ' 的 rot 不是 0 或 1');
+      if (pb.rot !== 0 && pb.rot !== 1 && pb.rot !== 2 && pb.rot !== 3) bad(pb.key + ' 的 rot 不是 0–3');
       if (!pb.stock || typeof pb.stock !== 'object') bad(pb.key + ' 沒有 stock');
     }
     for (const k of ['belltower', 'campfire', 'tent', 'oldgranary', 'millruin']) if (!byKey[k]) { bad('prebuilt 缺少 ' + k); return done(); }
@@ -1189,7 +1216,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
       const wc = faceCount(m, rm.x, rm.y, rm.w, rm.h, T.WATER);
       if (wc[0] + wc[1] + wc[2] + wc[3] === 0) bad('舊磨坊遺址沒有緊鄰河水');
       if (!(pm.variant >= 0 && pm.variant <= 3) || wc[pm.variant] === 0 || pm.variant !== waterSide(m, rm.x, rm.y, rm.w, rm.h)) bad('舊磨坊遺址的 variant 不是緊鄰河水的那一面');
-      if (pm.variant === (pm.rot ? 1 : 0)) bad('舊磨坊遺址的門開在水裡');
+      if (pm.variant === BH.rot(pm.rot)) bad('舊磨坊遺址的門開在水裡');
       metrics.mill = dCamp(cm.x, cm.y);
       if (metrics.mill > 16) bad('舊磨坊遺址距營地 ' + metrics.mill.toFixed(1) + ' 格（應在 16 格內）');
       if (raceRows.length && (raceRows.length !== rm.h || raceRows[0] !== rm.y)) bad('引水道不在舊磨坊遺址旁');
@@ -2015,7 +2042,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     if (state.flags.reachDirty) I.recheckReach(state);
     I.updateNeeds(state, dt);
     I.updateBuildings(state, dt);
-    if (sec % 2 === 0) I.plan(state);
+    if (sec % 2 === 0) { I.sweepClear(state); I.plan(state); }
     if (sec % 5 === 0 || dt === 0) { I.assignHomes(state); I.fillJobs(state); I.checkGoals(state); I.checkWishes(state); I.syncHouseholds(state); }
     if (sec % 2 === 1 || dt === 0) I.updateStatuses(state);
     if (sec % 10 === 0) I.trackStats(state);
@@ -2092,6 +2119,21 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     }
     for (const k in outSum) bad(`有搬運單預約了不存在的庫存 ${k}`);
     for (const k in incSum) bad(`有搬運單送往沒有庫存欄位的 ${k}`);
+    // 整地標記（v0.02）：陣列長度、數值，工地記的待清格數要和標記一致
+    if (m.clear !== undefined) {
+      if (!Array.isArray(m.clear) || m.clear.length !== N) bad('map.clear 的長度不對');
+      else {
+        for (let i = 0; i < N; i++) { const v = m.clear[i]; if (v !== 0 && v !== 1 && v !== 2) { bad(`格 ${i % m.w},${(i / m.w) | 0} 的清除標記不對：${v}`); break; } }
+        for (let i = 0; i < N; i++) if (m.clear[i] && m.occ[i]) { const b = rt.b.get(m.occ[i]); if (!b || b.state !== 'site') bad(`格 ${i % m.w},${(i / m.w) | 0} 有清除標記，上面卻是${b ? '已經完工的建築' : '不存在的建築'}`); }
+      }
+    }
+    for (const b of state.buildings) {
+      let n = 0;
+      if (m.clear) for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) if (m.clear[y * m.w + x]) n++;
+      if ((b.clear | 0) !== n) bad(`${D.BUILDINGS[b.key] ? D.BUILDINGS[b.key].name : b.key} #${b.id} 記著待清 ${b.clear | 0} 格，實際標記 ${n} 格`);
+      if (b.state === 'done' && b.key !== 'farm' && D.BUILDINGS[b.key] && D.BUILDINGS[b.key].cat !== 'landmark') for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) { const i = y * m.w + x; if (m.feat[i] || m.terrain[i] === T.ROCK) bad(`${D.BUILDINGS[b.key].name} #${b.id} 已經完工，佔地 (${x},${y}) 卻還有地物或岩石`); }
+    }
+    for (const p of state.people) if (p.task && p.task.kind === 'clear' && !(isInt(p.task.tx) && isInt(p.task.ty) && p.task.tx >= 0 && p.task.ty >= 0 && p.task.tx < m.w && p.task.ty < m.h)) bad(`${p.name}的清除工作沒有目標格`);
     for (let i = 0; i < N; i++) {
       if (m.occ[i] && !occSeen.has(i)) bad(`格 ${i % m.w},${(i / m.w) | 0} 的 occ=${m.occ[i]} 沒有對應的建築`);
       if (m.block[i] && !m.occ[i]) bad(`格 ${i % m.w},${(i / m.w) | 0} block=1 卻沒有建築`);
@@ -2233,7 +2275,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
       for (const c of cand) if (I.inMap(state, c.x, c.y) && BH.Path.walkable(state, c.x, c.y) && !m.occ[c.y * m.w + c.x]) return c;
       return cand[0];
     }
-    return rot ? { x: x + (w >> 1), y: y + h } : { x: x + w, y: y + (h >> 1) };
+    return BH.doorTile(x, y, w, h, rot);
   }
   I.doorFor = doorFor;
 
@@ -2241,7 +2283,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
   function makeBuilding(state, key, x, y, rot, w, h) {
     const def = D.BUILDINGS[key];
     const b = {
-      id: I.newId(state), key, x, y, w: w || def.w, h: h || def.h, rot: rot ? 1 : 0,
+      id: I.newId(state), key, x, y, w: w || def.w, h: h || def.h, rot: BH.rot(rot),
       door: null, state: 'site', stage: 0, progress: 0, need: {}, stock: {},
       workers: [], slots: def.slots ? def.slots.def : 0, priority: 0, paused: false,
       householdId: 0, residents: [], warm: false, lit: false, smoke: false,
@@ -2255,29 +2297,38 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     for (const g in b.cost) { b.need[g] = b.cost[g]; I.st(b, g); }
     return b;
   }
-  function stamp(state, b) {
+  // keep 為真（玩家放的工地）：擋路的樹、樹樁、野果叢、碎石與岩石留在原地並標記清除，等人來清（低矮的花草直接踩平）；
+  // 回傳要清的格數。keep 為假（開局既有的地標）：佔地裡的地物直接抹掉。
+  function stamp(state, b, keep) {
     const m = state.map, blk = b.key === 'farm' ? 0 : 1;
+    let n = 0;
     for (let yy = b.y; yy < b.y + b.h; yy++) for (let xx = b.x; xx < b.x + b.w; xx++) {
       const i = yy * m.w + xx;
       m.occ[i] = b.id; m.block[i] = blk;
       if (m.road[i] === ROAD.DIRT) m.road[i] = ROAD.NONE;
-      if (m.feat[i] !== F.NONE) { m.feat[i] = F.NONE; m.featV[i] = 0; }
+      if (keep && I.needsClearing(m, i)) { I.setClear(state, i, 1); n++; }
+      else {
+        if (m.feat[i] !== F.NONE) { m.feat[i] = F.NONE; m.featV[i] = 0; }
+        if (I.clearAt(m, i)) I.setClear(state, i, 0);
+      }
       m.protect[i] = 0;
       if (blk) m.wear[i] = 0;
     }
+    return n;
   }
   function unstamp(state, b) {
     const m = state.map;
     for (let yy = b.y; yy < b.y + b.h; yy++) for (let xx = b.x; xx < b.x + b.w; xx++) {
       const i = yy * m.w + xx;
-      if (m.occ[i] === b.id) { m.occ[i] = 0; m.block[i] = 0; }
+      if (m.occ[i] === b.id) { m.occ[i] = 0; m.block[i] = 0; if (I.clearAt(m, i)) I.setClear(state, i, 0); }   // 工地取消了：還沒清的樹和岩石留著，標記撤掉
     }
   }
   I.addBuilding = function (state, key, x, y, rot, w, h) {
     const b = makeBuilding(state, key, x, y, rot, w, h);
     state.buildings.push(b);
     I.rt(state).b.set(b.id, b);
-    stamp(state, b);
+    const nClear = stamp(state, b, true);
+    if (nClear) b.clear = nClear;                   // 佔地裡還有幾格要先清掉（清完才開始施工；沒有要清的就不加這個欄位）
     if (key === 'farm') {
       b.farm = { tiles: [] };
       for (let yy = y; yy < y + b.h; yy++) for (let xx = x; xx < x + b.w; xx++) b.farm.tiles.push({ x: xx, y: yy, stage: 0, grow: 0 });
@@ -2285,7 +2336,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     I.mapChanged(state);
     // 被新建築蓋住的人挪到旁邊
     for (const p of state.people) if (!p.inside && state.map.block[Math.floor(p.y) * state.map.w + Math.floor(p.x)]) I.unstick(state, p);
-    if (!Object.keys(b.cost).length && !b.work) finish(state, b, true);
+    if (!Object.keys(b.cost).length && !b.work && !b.clear) finish(state, b, true);
     return b;
   };
   I.addPrebuilt = function (state, pb) {
@@ -2390,7 +2441,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
   };
   // 還能不能再敲（工時不能超過已到料的比例）
   I.canBuildNow = function (b) {
-    return b.state === 'site' && b.progress < Math.min(1, I.matFrac(b)) - 1e-9;
+    return b.state === 'site' && !(b.clear > 0) && b.progress < Math.min(1, I.matFrac(b)) - 1e-9;
   };
   I.addWork = function (state, b, sec) {
     if (b.state !== 'site') return;
@@ -2403,13 +2454,25 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
   };
   function siteStage(b) {
     const mf = I.matFrac(b);
-    let st = mf <= 0 ? 0 : b.progress < 1 / 3 ? 1 : b.progress < 2 / 3 ? 2 : 3;
+    let st = mf <= 0 || b.clear > 0 ? 0 : b.progress < 1 / 3 ? 1 : b.progress < 2 / 3 ? 2 : 3;   // 佔地還沒清完：停在放樣（料可以先送到門口）
     if (b.fromRuin && st < 2) st = 2;
     b.stage = st;
   }
   I.siteStage = siteStage;
   function finish(state, b, quiet) {
     const def = D.BUILDINGS[b.key];
+    // 完工的建築佔地一定是乾淨的。正常流程清完才會蓋到這裡；被直接叫完工時（測試、讀到怪存檔）把剩下的地物、岩石和標記一併收掉
+    if (b.clear) {
+      const m = state.map;
+      for (let yy = b.y; yy < b.y + b.h; yy++) for (let xx = b.x; xx < b.x + b.w; xx++) {
+        const i = yy * m.w + xx;
+        if (m.feat[i] !== F.NONE) { m.feat[i] = F.NONE; m.featV[i] = 0; }
+        if (m.terrain[i] === D.T.ROCK) m.terrain[i] = D.T.GRASS;
+        if (I.clearAt(m, i)) I.setClear(state, i, 0);
+      }
+      delete b.clear;
+      I.mapChanged(state);
+    }
     for (const g in b.cost) {
       const s = I.st(b, g), n = Math.min(s.have, b.cost[g]);
       if (n > 0) I.consume(state, b, g, n);
@@ -2587,7 +2650,8 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     if (b.key === 'house' && !b.householdId) {
       let homeless = 0;
       for (const h of state.households) if (!h.claimId && I.isTentHome(state, h)) homeless++;
-      return { key: 'site_unclaimed', text: homeless ? '宅地已放樣，等一戶人家來認領。' : '宅地已放樣。目前每戶都有屋子或已認領宅地，要等新的人家搬來。' };
+      const ci = b.clear > 0 ? I.siteClearInfo(state, b) : null;
+      return { key: 'site_unclaimed', text: (homeless ? '宅地已放樣，等一戶人家來認領。' : '宅地已放樣。目前每戶都有屋子或已認領宅地，要等新的人家搬來。') + (ci && ci.n ? `認領的人家要先清掉 ${ci.n} 處樹木／岩石（${ci.text}）才能動工。` : '') };
     }
     const lack = [];
     let anyInc = false, anyNone = false;
@@ -2599,6 +2663,16 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     const builders = [];
     for (const p of state.people) if (p.task && p.task.kind === 'build' && p.task.b === b.id) builders.push(p.name);
     const stageName = D.STAGES[b.stage];
+    if (b.clear > 0) {
+      // 佔地裡還有樹木、岩石：清完才開始施工
+      const ci = I.siteClearInfo(state, b), who = [];
+      for (const p of state.people) if (p.task && p.task.kind === 'clear' && p.task.b === b.id) who.push(p.name);
+      let t = `${stageName}：先清掉 ${ci.n} 處樹木／岩石（${ci.text}）才能動工。`;
+      if (who.length) t += who.join('、') + '正在清。';
+      else t += `等人來清（${I.handsText(state)}）。`;
+      if (lack.length) t += '材料可以先送來：' + lack.join(' ');
+      return { key: 'site_clear', text: t };
+    }
     if (lack.length) {
       if (I.canBuildNow(b) && builders.length) return { key: 'site_build', text: `${stageName}：${builders.join('、')}正在施工。${lack.join(' ')}` };
       return { key: anyNone && !anyInc ? 'site_short' : 'site_wait', text: `${stageName}：等材料。${lack.join(' ')}` };
@@ -3064,6 +3138,183 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
 
 </script>
 <script>
+// ═══ clearing.js ═══
+// clearing.js — 整地（v0.02）：清除標記的資料層。不得使用 DOM。
+//
+// state.map.clear 每格一個數字：0 沒有、1 要清除、2 清完後鋪土路。這個陣列在第一次標記時才建立
+//（v0.01 的存檔沒有它，沒用到整地的存檔讀進來、存回去都和原來一樣），所以讀的地方一律用 I.clearAt。
+// 三種來源共用同一份標記：玩家用「清除」工具塗的、建築與麥田佔地裡擋路的（那一格的 occ 是工地）、鋪路時擋路的（值為 2）。
+// 誰去清、怎麼清在 people.js（tryClear、H.clear）；這裡只管「這一格有什麼可清」「清掉之後變成什麼」「清完要接著做什麼」。
+(function () {
+  'use strict';
+  const BH = globalThis.BH = globalThis.BH || {};
+  const D = BH.Data;
+  const S = BH.Sim = BH.Sim || {};
+  const I = S._ = S._ || {};
+  const BAL = D.BAL, T = D.T, F = D.F, ROAD = D.ROAD, CLEAR = D.CLEAR;
+
+  I.clearAt = (m, i) => (m.clear ? m.clear[i] | 0 : 0);
+  // 取得（必要時建立）標記陣列
+  I.clearArr = function (state) {
+    const m = state.map;
+    if (!Array.isArray(m.clear) || m.clear.length !== m.w * m.h) m.clear = new Array(m.w * m.h).fill(0);
+    return m.clear;
+  };
+  // 所有有標記的格（由小到大）。只是 state 的衍生資料，快取放在執行期索引裡
+  I.clearList = function (state) {
+    const rt = I.rt(state), m = state.map;
+    if (!m.clear) return rt.clearList = EMPTY;
+    if (!rt.clearList) { const a = []; for (let i = 0; i < m.clear.length; i++) if (m.clear[i]) a.push(i); rt.clearList = a; }
+    return rt.clearList;
+  };
+  const EMPTY = Object.freeze([]);
+  I.setClear = function (state, i, v) {
+    if (!v && !state.map.clear) return;
+    const a = I.clearArr(state);
+    if (a[i] === v) return;
+    a[i] = v;
+    I.rt(state).clearList = null;
+  };
+
+  // 這一格現在有什麼可以清：D.CLEAR 的鍵，沒有則為 ''。地物先清，底下的岩石後清。
+  I.clearKind = function (m, i) {
+    const f = m.feat[i];
+    if (f === F.TREE) return m.featV[i] >= 60 ? 'tree' : m.featV[i] >= 30 ? 'young' : 'sapling';
+    if (f === F.STUMP) return 'stump';
+    if (f === F.BUSH) return 'bush';
+    if (f === F.REEDS) return 'reeds';
+    if (f === F.FLOWERS) return 'flowers';
+    if (f === F.STONES) return 'stones';
+    if (f === F.NONE && m.terrain[i] === T.ROCK) return 'rock';
+    return '';
+  };
+  // 蓋房子、鋪路時要先派人清的東西（低矮的花草直接踩平，不算）
+  I.needsClearing = function (m, i) {
+    const k = I.clearKind(m, i);
+    return k && !CLEAR[k].soft ? k : '';
+  };
+  // 玩家想標記這一格：不能清的原因（可以清則為 ''）
+  I.clearWhyNot = function (state, x, y) {
+    const m = state.map, i = y * m.w + x, f = m.feat[i], t = m.terrain[i];
+    if (m.occ[i]) return '建築佔著的地方不必另外標記。';
+    if (m.road[i] === ROAD.BRIDGE) return '舊木橋不能動。';
+    if (f === F.ELM) return '老榆樹是河谷的地標，不能動。';
+    if (f === F.SPRING) return '泉眼不能動：全村的水都從這裡來。';
+    if (f === F.TREE && m.protect[i]) return '這棵樹受保護：先用「護樹」工具取消這裡的保護，才能清除。';
+    if (I.clearKind(m, i)) return '';
+    if (t === T.WATER) return '河水清不掉。';
+    if (t === T.SHALLOW) return '淺灘清不掉。';
+    if (t === T.STONE) return '舊石基是渡口留下的鋪石，清不掉，也不必清：上面可以直接蓋房子。';
+    return '這裡沒有需要清除的東西。';
+  };
+
+  // ── 工地 ──
+  // 工地佔地裡還有幾格要清，以及各是什麼
+  I.siteClearInfo = function (state, b) {
+    const m = state.map, by = {};
+    let n = 0, trees = 0;
+    for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) {
+      const i = y * m.w + x;
+      if (!I.clearAt(m, i)) continue;
+      n++;
+      const k = I.clearKind(m, i);
+      if (k) { by[k] = (by[k] || 0) + 1; if (k === 'tree') trees++; }
+    }
+    const parts = [];
+    for (const k in CLEAR) if (by[k]) parts.push(CLEAR[k].name + ' ' + by[k]);
+    return { n, trees, text: parts.join('、') };
+  };
+  function siteRecount(state, b) {
+    const n = I.siteClearInfo(state, b).n;
+    if (n > 0) { b.clear = n; return; }
+    if (!b.clear) return;
+    delete b.clear;                                  // 清完了就拿掉這個欄位（和沒有整地過的建築一樣）
+    if (b.state !== 'site') return;
+    // 清完了：不花料也不花工的（麥田）直接完工，其餘開始照一般工地的流程走
+    if (!Object.keys(b.cost).length && !b.work) I.finish(state, b, true);
+    else I.siteStage(b);
+    b.status = I.statusOf(state, b);
+  }
+  I.siteRecount = siteRecount;
+  // 玩家標記的成樹還有幾棵是「砍下來原木沒有地方放」的（放得下就是 0）。這些樹照樣會砍，只是木料只能劈成木柴
+  I.clearLogFull = function (state) {
+    const m = state.map, list = I.clearList(state);
+    let n = 0;
+    for (const i of list) if (!m.occ[i] && m.clear[i] === 1 && I.clearKind(m, i) === 'tree') n++;
+    if (!n) return 0;
+    const c = m.landmarks.camp;
+    return I.stowDest(state, 'log', BAL.TREE_LOGS, c.x, c.y) ? 0 : n;
+  };
+
+  // 這一格沒有東西要清了：撤掉標記，接著做原本排在後面的事（鋪路、讓工地開工）
+  I.resolveClear = function (state, i) {
+    const m = state.map, v = I.clearAt(m, i);
+    if (!v) return;
+    I.setClear(state, i, 0);
+    if (m.occ[i]) { const b = S.building(state, m.occ[i]); if (b) siteRecount(state, b); return; }
+    if (v === 2 && m.road[i] === ROAD.NONE && D.TERRAIN[m.terrain[i]].build && m.feat[i] === F.NONE) {
+      m.road[i] = ROAD.DIRT; m.wear[i] = 0;
+      state.stats.roads = (state.stats.roads || 0) + 1;
+      I.mapChanged(state);
+      if (I.checkGoals) I.checkGoals(state);
+    }
+  };
+  // 每 2 秒巡一次：標記還在、東西卻已經不在的格（被伐木工砍走又挖掉、被別的指令清掉）直接結案
+  I.sweepClear = function (state) {
+    const m = state.map;
+    if (!m.clear) return;
+    const list = I.clearList(state);
+    if (!list.length) return;
+    for (const i of list.slice()) {
+      if (!I.clearKind(m, i) || (m.feat[i] === F.TREE && m.protect[i] && !m.occ[i])) {
+        if (I.clearKind(m, i)) I.setClear(state, i, 0); else I.resolveClear(state, i);
+      }
+    }
+  };
+
+  // 清掉之後的收穫放得下嗎、送去哪：缺這種料的工地（就地取材）→ 還收得下的存放處 → 伐木場
+  I.stowDest = function (state, g, n, px, py) {
+    let best = null, bs = Infinity;
+    for (const b of state.buildings) {
+      if (b.unreach) continue;
+      let ok = false, bonus = 0;
+      if (b.state === 'site') {
+        if (b.need[g] == null || (b.key === 'house' && !b.householdId)) continue;
+        ok = b.need[g] - (b.stock[g] ? b.stock[g].inc : 0) >= n; bonus = -8;
+      } else if (I.accepts(b, g)) ok = I.storeRoom(b, g) >= n;
+      else if (b.state === 'done' && b.key === 'lumber' && (g === 'log' || g === 'firewood')) {
+        const st = b.stock[g], have = st ? st.have + st.inc : 0;
+        ok = I.space(b) >= n && have + n <= (g === 'log' ? I.lumberLogMax(b) : I.lumberFwMax(b));
+      }
+      if (!ok) continue;
+      const d = Math.abs(b.door.x - px) + Math.abs(b.door.y - py) + bonus;
+      if (d < bs) { bs = d; best = b; }
+    }
+    return best;
+  };
+  // 清掉這一格現在的東西。回傳收穫 { good, n }（沒有則為 null；還沒記帳，由呼叫的人決定拿不拿）
+  I.clearApply = function (state, i) {
+    const m = state.map, k = I.clearKind(m, i);
+    if (!k) return null;
+    let out = null;
+    if (k === 'rock') { m.terrain[i] = T.GRASS; m.wear[i] = 0; I.mapChanged(state); }
+    else {
+      if (k === 'tree') out = { good: 'log', n: BAL.TREE_LOGS };
+      else if (k === 'young' || k === 'stump') out = { good: 'firewood', n: 1 };
+      else if (k === 'bush' && state.time.season !== 3 && m.featV[i] >= 1) out = { good: 'forage', n: Math.min(D.CARRY_CAP, m.featV[i]) };
+      m.feat[i] = F.NONE; m.featV[i] = 0;
+      BH.Path.invalidate(state);
+    }
+    state.stats.cleared = (state.stats.cleared || 0) + 1;
+    if (!I.clearKind(m, i)) I.resolveClear(state, i);
+    return out;
+  };
+  // 還有幾處等著清（介面用）
+  I.clearCount = state => I.clearList(state).length;
+})();
+
+</script>
+<script>
 // ═══ people.js ═══
 // people.js — 居民：生成、需求（飢餓與寒冷）、移動、自主決策與想法。不得使用 DOM。
 //
@@ -3236,7 +3487,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     if (p.status === 'cold') m *= 0.8; else if (p.status === 'hungry') m *= 0.92; else if (p.status === 'starving') m *= 0.7; else if (p.status === 'sick') m *= 0.5;
     return m;
   };
-  const HARD = { chop: 1, hammer: 1, hoe: 1, knead: 1, stir: 1 };
+  const HARD = { chop: 1, hammer: 1, hoe: 1, knead: 1, stir: 1, pick: 1 };
   I.updateNeeds = function (state, dt) {
     const Tm = state.time, W = state.weather;
     const hps = Tm.tod < D.TIME.DAYLIGHT_SHARE ? 1 / I.HOUR_SEC : (24 - (D.TIME.DUSK - D.TIME.DAWN)) / (D.TIME.DAY_SECONDS * (1 - D.TIME.DAYLIGHT_SHARE));
@@ -3405,7 +3656,11 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
       if (p.path.length) { moveStep(state, p); if (p.path.length) continue; }
       const t = p.task;
       if (!t) { decide(state, p); continue; }
-      if (t.t > 0) { t.t -= TICK; if (t.t > 1e-9) continue; t.t = 0; }
+      if (t.t > 0) {
+        // 整地做到一半，標記被取消（或樹被保護、工地被拆）：馬上停手，不把剩下的時間揮完
+        if (t.kind === 'clear' && t.ph === 1) { const ci = t.ty * state.map.w + t.tx; if (!I.clearAt(state.map, ci) || (state.map.feat[ci] === D.F.TREE && state.map.protect[ci])) { endTask(p); continue; } }
+        t.t -= TICK; if (t.t > 1e-9) continue; t.t = 0;
+      }
       H[t.kind](state, p, t);
       if (p.gone) (gone = gone || []).push(p);
     }
@@ -3840,6 +4095,136 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     wait(p, t, 4, 'hammer');
   };
 
+  // ── 整地（v0.02）：清掉標記的樹木、樹樁、野果叢、花草、碎石與岩石 ──
+  // mode：'own' 只清自己家宅地裡的｜'site' 工地佔地與要鋪路的格（擋著施工，和蓋房子同一級）｜'free' 玩家標記的（不急，人數有上限）
+  // 成樹不等原木的空位：放不下（存放處到上限）就當場劈成木柴，連木柴也放不下就留在原地（見 H.clear）。
+  // 玩家標記了就一定清得掉，不會因為倉庫滿了而停工。
+  const NEAR8 = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]];
+  // 玩家標記的整地保底幾個人（排在搬貨之前）：標得多、雜工也夠多時多派一些，玩家下的指令要看得到進度
+  I.clearFloor = (lab, marks) => (marks >= BAL.CLEAR_FLOOR_MARKS * 4 && lab >= 7 ? 3 : marks >= BAL.CLEAR_FLOOR_MARKS && lab >= 4 ? 2 : 1);
+  function tryClear(state, p, mode, why0) {
+    const list = I.clearList(state);
+    if (!list.length) return false;
+    const tick = state.time.tick, m = state.map;
+    if (mode !== 'own' && p.clrT != null && tick - p.clrT < 150) return false;        // 剛找過，能清的都走不到：隔一陣子再看
+    const taken = new Set(), perSite = new Map();
+    let freeN = 0;
+    for (const q of state.people) {
+      const t = q.task;
+      if (q === p || !t || t.kind !== 'clear') continue;
+      taken.add(t.ty * m.w + t.tx);
+      if (t.b) perSite.set(t.b, (perSite.get(t.b) || 0) + 1); else if (!t.road) freeN++;
+    }
+    // 玩家標記的那些不急：最多一半的雜工去清，其餘留著搬貨、蓋房子。'free1' 是「至少要有一個人在清」的那一次機會
+    if (mode === 'free1' || mode === 'free') {
+      const lab = I.countHands(state).laborers;
+      let marks = 0;
+      for (const i of list) if (m.clear[i] === 1 && !m.occ[i]) marks++;
+      if (mode === 'free1') { if (freeN >= I.clearFloor(lab, marks)) return false; mode = 'free'; }
+      else if (freeN >= Math.max(1, Math.floor(lab * BAL.CLEAR_SHARE))) return false;
+    }
+    const px = Math.floor(p.x), py = Math.floor(p.y);
+    const cands = [];
+    for (const i of list) {
+      if (taken.has(i)) continue;
+      const kind = I.clearKind(m, i);
+      if (!kind) continue;
+      const x = i % m.w, y = (i / m.w) | 0, bid = m.occ[i];
+      let sc;
+      if (bid) {
+        if (mode === 'free') continue;
+        const b = S.building(state, bid);
+        if (!b || b.state !== 'site' || b.unreach || (b.key === 'house' && !b.householdId)) continue;
+        const mine = !!b.householdId && b.householdId === p.householdId;
+        if (mode === 'own' && !mine) continue;
+        if ((perSite.get(bid) || 0) >= (b.w * b.h > 4 ? 3 : 2)) continue;
+        sc = (mine ? -40 : 0) - (b.priority ? 20 : 0) + b.placedTick / 750;
+      } else {
+        if (mode === 'own' || (m.clear[i] === 2) !== (mode === 'site')) continue;
+        sc = 0;
+      }
+      let open = false;
+      for (const d of NEAR8) if (P.walkable(state, x + d[0], y + d[1])) { open = true; break; }
+      if (!open) continue;                           // 四周都還被岩石或建築包著：等外圈先清掉
+      cands.push({ x, y, i, kind, bid, sc: sc + mdist(px, py, x, y) });
+    }
+    if (!cands.length) return false;
+    cands.sort((a, q) => a.sc - q.sc || a.i - q.i);
+    let pick = null;
+    for (let k = 0; k < 3 && !pick && k * 6 < cands.length; k++) {
+      const r = P.nearest(state, px, py, cands.slice(k * 6, k * 6 + 6), ADJ);
+      if (r && Math.max(Math.abs(r.x - r.item.x), Math.abs(r.y - r.item.y)) <= 1) pick = r.item;
+    }
+    if (!pick) { p.clrT = tick; return false; }
+    const road = !pick.bid && m.clear[pick.i] === 2;
+    p.task = { kind: 'clear', tx: pick.x, ty: pick.y, ph: 0, t: 0, b: pick.bid || 0, road: road ? 1 : 0 };
+    if (!I.goTo(state, p, pick.x, pick.y, true)) { p.task = null; p.clrT = tick; return false; }
+    const C = D.CLEAR[pick.kind], b = pick.bid ? S.building(state, pick.bid) : null, d = mdist(px, py, pick.x, pick.y);
+    const far = d > 2 ? `；離這裡約 ${tiles(d)}` : '';
+    let doing, why, next;
+    if (b) {
+      const mine = !!b.householdId && b.householdId === p.householdId;
+      doing = `去${C.verb}${I.bName(state, b)}${b.state === 'site' && b.key !== 'house' ? '工地' : ''}上的${C.name}`;
+      why = (mine ? '這是自己家的宅地。' : '') + `佔地裡還有 ${b.clear | 0} 處樹木／岩石擋著，清完才能動工` + far;
+      next = (b.clear | 0) > 1 ? '接著清下一處' : b.key === 'farm' ? '清完就能翻土' : '清完就能打地基';
+    } else if (road) {
+      doing = `去${C.verb}擋在路上的${C.name}`;
+      why = '這一格劃了要鋪土路，得先把它清掉' + far;
+      next = '清掉之後這一格就鋪上土路';
+    } else {
+      let left = 0;
+      for (const i of list) if (!m.occ[i]) left++;
+      doing = `去${C.verb}標記要清除的${C.name}`;
+      why = `這裡劃了要整地（全村還有 ${left} 處等著清）` + far;
+      next = pick.kind === 'rock' ? '敲碎了就是能蓋房子的平地' : nextText(state, p);
+    }
+    if (pick.kind === 'tree') next = `把砍下的 ${BAL.TREE_LOGS} 根原木扛去放好`;
+    th(p, doing, (why0 || '') + why, next);
+    return true;
+  }
+  H.clear = function (state, p, t) {
+    const m = state.map, i = t.ty * m.w + t.tx;
+    const kind = I.clearAt(m, i) ? I.clearKind(m, i) : '';
+    if (!kind || (kind === 'tree' && m.protect[i])) { endTask(p); return; }           // 標記取消了，或已經被別人清掉
+    if (Math.max(Math.abs(Math.floor(p.x) - t.tx), Math.abs(Math.floor(p.y) - t.ty)) > 1) { p.clrT = state.time.tick; endTask(p); return; }
+    const C = D.CLEAR[kind];
+    if (t.ph === 0 || t.k !== kind) {
+      // 動手（做到一半東西變了，例如樹被伐木工砍成樹樁，就照新的樣子重來）
+      const dx = t.tx + 0.5 - p.x, dy = t.ty + 0.5 - p.y;
+      if (Math.abs(dx) + Math.abs(dy) > 0.01) p.dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 0 : 2) : (dy > 0 ? 1 : 3);
+      t.ph = 1; t.k = kind; t.age = 0;
+      wait(p, t, C.time / I.workMult(p), C.pose);
+      p.thought.doing = '正在' + C.verb + (t.b ? '工地上的' : t.road ? '擋在路上的' : '') + C.name;
+      return;
+    }
+    const b = t.b ? S.building(state, t.b) : null;
+    let got = I.clearApply(state, i);
+    // 收穫要有地方放才帶走。成樹不等空位：原木沒有地方放（存放處到上限）就當場劈成木柴，
+    // 連木柴也放不下就留在原地（不入帳）。
+    const px = Math.floor(p.x), py = Math.floor(p.y);
+    let dest = got ? I.stowDest(state, got.good, got.n, px, py) : null, wasted = false;
+    if (got && !dest && got.good === 'log') { got = { good: 'firewood', n: 2 }; dest = I.stowDest(state, 'firewood', 2, px, py); wasted = true; }
+    if (got && !dest) got = null;
+    if (wasted) I.remember(state, p, got ? '砍下來的原木沒有地方放，只好當場劈成木柴。' : '砍下來的樹沒有地方放，只好劈碎留在原地。');
+    if (p.task !== t) return;
+    if (!got) {
+      endTask(p);
+      if (kind === 'rock') I.remember(state, p, '把擋路的岩石一塊一塊敲碎搬開，那裡現在是平地了。');
+      return;
+    }
+    I.made(state, got.good, got.n);
+    p.carry = { good: got.good, n: got.n };
+    p.pose = 'idle';
+    const h = I.createHaul(state, got.good, got.n, null, dest, { prio: 30 });
+    h.state = 'transit'; h.carrier = p.id;
+    p.task = { kind: 'haul', haul: h.id, ph: 2, t: 0 };
+    if (!I.goTo(state, p, dest.door.x, dest.door.y)) { failReach(state, p, dest); I.cancelHaul(state, h); return; }
+    const gn = D.GOODS[got.good].name, dn = I.bName(state, dest);
+    th(p, `把${C.verb.replace('掉', '下')}的${gn} ${got.n} 份扛去${dn}`,
+      dest.state === 'site' ? `剛清掉${b && b.id === dest.id ? '這塊地上' : ''}的${C.name}，${dn}正好缺${gn}，就地取材` : `剛清掉${C.name}，${gn}不能丟在原地` + (got.good === 'log' ? '，原木還能蓋房子' : ''),
+      nextText(state, p));
+  };
+
   // ── 睡覺、休息 ──
   function goSleep(state, p, sick) {
     const home = S.building(state, p.homeId), Tm = state.time;
@@ -4048,9 +4433,19 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     return startHaul(state, p, h, (why0 || '') + haulWhy(state, p, h));
   }
   // 雜工的取捨：要緊的貨（工地材料、公灶與作坊的原料）先搬；只剩收進倉庫這類不急的貨時，先去蓋備好料的工地
+  // 整地排在哪：玩家標記的只要在清的人不到保底人數（I.clearFloor：1–3 人，看標記量與雜工數），就先派人去
+  //（玩家下的指令要看得到有人做；村子裡的貨永遠搬不完，排在貨後面就永遠輪不到）；工地佔地與要鋪路的格擋著施工，和蓋房子同一級；其餘玩家標記的不急，排在所有貨之後，
+  // 而且同時最多一半的雜工去清。
   function haulOrBuild(state, p, why0) {
+    if (I.clearList(state).length && tryClear(state, p, 'free1', why0 ? why0.replace(/[:：]$/, '') + '。' : '')) return true;
     if (tryHaul(state, p, 'all', why0, 0, 30)) return true;
     if (tryBuild(state, p, false)) { if (why0) p.thought.why = why0.replace(/[:：]$/, '') + '。' + p.thought.why; return true; }
+    if (I.clearList(state).length) {
+      const w0 = why0 ? why0.replace(/[:：]$/, '') + '。' : '';
+      if (tryClear(state, p, 'site', w0)) return true;
+      if (tryHaul(state, p, 'all', why0)) return true;
+      return tryClear(state, p, 'free', w0);
+    }
     return tryHaul(state, p, 'all', why0);
   }
   // 照職業做事。做不了就回傳 false，並把原因寫進 p.blk
@@ -4185,7 +4580,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
         if (tryJob(state, p)) return;
         const blk = p.blk || '眼下沒有活';
         if (tryHaul(state, p, 'own', blk + '，先自己去搬：')) return;
-        if (tryBuild(state, p, true)) return;
+        if (tryBuild(state, p, true) || tryClear(state, p, 'own', blk + '。')) return;
         if (haulOrBuild(state, p, blk + '，先去幫忙：')) return;
         const w = S.building(state, p.workId);
         if (w && !w.unreach && mdist(p.x, p.y, w.door.x, w.door.y) > 3) {
@@ -4197,7 +4592,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
         p.thought.next = '一有材料就開工';
         return;
       }
-      if (tryBuild(state, p, true)) return;
+      if (tryBuild(state, p, true) || tryClear(state, p, 'own', '')) return;
       if (haulOrBuild(state, p, '')) return;
       // 沒事做的雜工
       const hands = I.countHands(state);
@@ -4220,6 +4615,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     // 傍晚
     if (tryHaul(state, p, 'family', '下工了，', 0)) return;
     if (hour < 20 && tryBuild(state, p, true)) { p.thought.why = '下工了，趁天還亮替自己家多蓋一點。' + p.thought.why; return; }
+    if (hour < 20 && tryClear(state, p, 'own', '下工了，趁天還亮把自己家的宅地清一清。')) return;
     if (hour < 19.5 && tryHaul(state, p, 'all', '雖然下工了，這件事等不得：', 0, 14)) return;
     goSocial(state, p, true);
   }
@@ -4821,7 +5217,8 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
   function checkPlace(state, key, x, y, rot, w, h) {
     const tiles = [];
     if (!okState(state)) return fail('遊戲還沒開始。', { tiles });
-    const def = D.BUILDINGS[key];
+    // 只認 D.BUILDINGS 自己的鍵（'constructor'、'__proto__' 這類繼承來的屬性不是建築）
+    const def = typeof key === 'string' && Object.prototype.hasOwnProperty.call(D.BUILDINGS, key) ? D.BUILDINGS[key] : null;
     if (!def || def.cat === 'landmark') return fail('不能蓋這種建築。', { tiles });
     // 只接受整數（字串、布林、null 一律拒絕，免得後面的座標運算變成字串相接）
     if (!isInt(x) || !isInt(y)) return fail('位置不對。', { tiles });
@@ -4829,23 +5226,27 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
       if (!isInt(w) || !isInt(h) || w < 1 || h < 1) return fail('麥田要拖曳出一塊範圍。', { tiles });
     } else { w = def.w; h = def.h; }
     const m = state.map;
-    let reason = '';
+    let reason = '', nClear = 0;
     const set = r => { if (!reason) reason = r; };
     if (w * h > 400) return fail('範圍太大了。', { tiles });
     for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) {
-      let ok = true;
+      let ok = true, clear = false;
       if (!I.inMap(state, xx, yy)) { ok = false; set('超出地圖了。'); }
       else {
         const i = yy * m.w + xx, ter = D.TERRAIN[m.terrain[i]];
         if (m.road[i] === ROAD.BRIDGE) { ok = false; set('不能蓋在橋上。'); }
-        else if (!ter || !ter.build) { ok = false; set(`${ter ? ter.name : '這裡'}上不能蓋東西。`); }
+        else if (!ter || (!ter.build && m.terrain[i] !== T.ROCK)) { ok = false; set(`${ter ? ter.name : '這裡'}上不能蓋東西。`); }   // 岩石可以：放下去會先派人敲掉
         else if (m.occ[i]) { ok = false; set('這裡已經有建築了。'); }
         else if (m.feat[i] === F.ELM) { ok = false; set('老榆樹不能動。'); }
         else if (m.feat[i] === F.SPRING) { ok = false; set('不能把泉眼蓋住。'); }
+        else if (m.feat[i] === F.TREE && m.protect[i]) { ok = false; set('受保護的樹擋著：先用「護樹」取消這裡的保護，才能清掉它蓋東西。'); }
         else if (xx === m.landmarks.roadEntry.x && yy === m.landmarks.roadEntry.y) { ok = false; set('不能擋住舊驛道的入口。'); }
         else for (const b of state.buildings) if (b.door.x === xx && b.door.y === yy) { ok = false; set(`會擋住${I.bName(state, b)}的門口。`); break; }
+        if (ok && I.needsClearing(m, i)) { clear = true; nClear++; }
       }
-      tiles.push({ x: xx, y: yy, ok });
+      const tl = { x: xx, y: yy, ok };
+      if (clear) tl.clear = true;                    // 可以蓋，但這一格的樹木／岩石要先清掉
+      tiles.push(tl);
     }
     if (reason) return fail(reason, { tiles });
     if (def.variable) {
@@ -4857,12 +5258,15 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
       for (let i = 0; i < h && !edge; i++) edge = freeTile(state, x - 1, y + i) || freeTile(state, x + w, y + i);
       if (!edge) return fail('田邊要留一格空地堆放收成。', { tiles });
     } else {
-      const d = I.doorFor(state, key, x, y, rot ? 1 : 0, w, h);
-      if (!freeTile(state, d.x, d.y)) return fail('門口被擋住了，換個位置或把門換一面（R）。', { tiles, door: d });
+      const d = I.doorFor(state, key, x, y, BH.rot(rot), w, h);
+      // 磨坊：門不開在水裡，也不和水輪擠同一面（四個朝向裡一定有岸上的那一面可選）
+      if (key === 'mill' && I.inMap(state, d.x, d.y) && (m.terrain[d.y * m.w + d.x] === T.SHALLOW && m.road[d.y * m.w + d.x] !== ROAD.BRIDGE || BH.rot(rot) === BH.World.waterSide(m, x, y, w, h)))
+        return fail('磨坊的門不能開在水輪那一面（門口會泡在水裡）：按 R 把門轉到岸上那一面。', { tiles, door: d });
+      if (!freeTile(state, d.x, d.y)) return fail(I.inMap(state, d.x, d.y) && !m.occ[d.y * m.w + d.x] && m.terrain[d.y * m.w + d.x] === T.ROCK ? '門口那一格是岩石：先用「清除」把它敲掉，或按 R 把門轉到另一面。' : '門口被擋住了，換個位置或按 R 把門轉到另一面。', { tiles, door: d });
       if (def.needs === 'water' && BH.World.waterSide(m, x, y, w, h) < 0) return fail(`${def.name}要緊鄰河水。`, { tiles });
       if (def.needs === 'groundwater' && !nearGroundwater(state, x, y, w, h)) return fail(`${def.name}要蓋在泉眼 5 格內，或河邊 3 格內。`, { tiles });
     }
-    return { ok: true, reason: '', tiles, door: def.variable ? null : I.doorFor(state, key, x, y, rot ? 1 : 0, w, h) };
+    return { ok: true, reason: '', tiles, clear: nClear, door: def.variable ? null : I.doorFor(state, key, x, y, BH.rot(rot), w, h) };
   }
   function freeTile(state, x, y) {
     if (!I.inMap(state, x, y)) return false;
@@ -4895,10 +5299,10 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     if (def && def.variable) return A.placeFarm(state, x, y, def.w, def.h);
     const r = checkPlace(state, key, x, y, rot);
     if (!r.ok) return fail(r.reason);
-    const b = I.addBuilding(state, key, x, y, rot ? 1 : 0);
+    const b = I.addBuilding(state, key, x, y, BH.rot(rot));
     I.assignHomes(state);
     b.status = I.statusOf(state, b);
-    return { ok: true, reason: '', id: b.id };
+    return { ok: true, reason: '', id: b.id, clear: b.clear | 0 };
   }, true);
   A.placeFarm = safe(function (state, x, y, w, h) {
     const r = checkPlace(state, 'farm', x, y, 0, w, h);
@@ -4906,43 +5310,50 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     const b = I.addBuilding(state, 'farm', x, y, 0, w, h);
     I.fillJobs(state);
     b.status = I.statusOf(state, b);
-    return { ok: true, reason: '', id: b.id };
+    return { ok: true, reason: '', id: b.id, clear: b.clear | 0 };
   }, true);
   A.paintRoad = safe(function (state, tiles) {
     if (!okState(state)) return fail('遊戲還沒開始。');
     const list = tileList(state, tiles);
     if (!list.length) return fail('沒有可以鋪路的格子。');
     const m = state.map;
-    let n = 0, why = '';
+    let n = 0, pending = 0, waiting = 0, why = '';
     for (const t of list) {
       const i = t.y * m.w + t.x, ter = D.TERRAIN[m.terrain[i]];
       if (m.road[i] !== ROAD.NONE) continue;
-      if (!ter || !ter.build) { why = why || `${ter ? ter.name : '這裡'}上不能鋪路。`; continue; }
+      if (!ter || (!ter.build && m.terrain[i] !== T.ROCK)) { why = why || `${ter ? ter.name : '這裡'}上不能鋪路。`; continue; }
       if (m.occ[i]) { why = why || '建築佔著的地方不能鋪路。'; continue; }
       if (m.feat[i] === F.ELM || m.feat[i] === F.SPRING) { why = why || '這裡不能鋪路。'; continue; }
       if (m.feat[i] === F.TREE && m.protect[i]) { why = why || '受保護的樹擋著，路不會穿過去。'; continue; }
+      if (I.needsClearing(m, i)) {
+        // 樹木、樹樁、野果叢、碎石、岩石擋著：先標記清除，清完這一格自動鋪上土路
+        if (I.clearAt(m, i) === 2) waiting++; else { I.setClear(state, i, 2); pending++; }
+        continue;
+      }
       if (m.feat[i] !== F.NONE) { m.feat[i] = F.NONE; m.featV[i] = 0; }
+      if (I.clearAt(m, i)) I.setClear(state, i, 0);
       m.road[i] = ROAD.DIRT; m.wear[i] = 0;
       n++;
     }
-    if (!n) return fail(why || '這些格子已經有路了。');
+    if (!n && !pending) return fail(why || (waiting ? '這幾格已經排好了：等人把擋路的樹木／岩石清掉，就會鋪上土路。' : '這些格子已經有路了。'));
     state.stats.roads = (state.stats.roads || 0) + n;
-    I.mapChanged(state);
-    return { ok: true, reason: '', count: n };
+    if (n) I.mapChanged(state);
+    return { ok: true, reason: '', count: n, pending };
   }, true);
   A.eraseRoad = safe(function (state, tiles) {
     if (!okState(state)) return fail('遊戲還沒開始。');
     const list = tileList(state, tiles);
     const m = state.map;
-    let n = 0, bridge = false;
+    let n = 0, bridge = false, planned = 0;
     for (const t of list) {
       const i = t.y * m.w + t.x;
       if (m.road[i] === ROAD.BRIDGE) { bridge = true; continue; }
       if (m.road[i] === ROAD.DIRT) { m.road[i] = ROAD.NONE; n++; }
+      else if (I.clearAt(m, i) === 2 && !m.occ[i]) { I.setClear(state, i, 0); planned++; }      // 還沒鋪上去的（等著先清樹木／岩石）：取消這一格的計畫
     }
-    if (!n) return fail(bridge ? '舊木橋不能拆。' : '這裡沒有土路可以拆。');
-    I.mapChanged(state);
-    return { ok: true, reason: '', count: n };
+    if (!n && !planned) return fail(bridge ? '舊木橋不能拆。' : '這裡沒有土路可以拆。');
+    if (n) I.mapChanged(state);
+    return { ok: true, reason: '', count: n + planned, planned };
   });
   A.restore = safe(function (state, id) {
     if (!okState(state)) return fail('遊戲還沒開始。');
@@ -5012,15 +5423,59 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     const list = tileList(state, tiles);
     if (!list.length) return fail('沒有選到任何格子。');
     const m = state.map;
-    let n = 0, trees = 0;
+    let n = 0, trees = 0, unmarked = 0;
     for (const t of list) {
       const i = t.y * m.w + t.x;
       if (m.occ[i] || m.road[i]) continue;
       const v = on ? 1 : 0;
-      if (m.protect[i] !== v) { m.protect[i] = v; n++; if (m.feat[i] === F.TREE) trees++; }
+      if (m.protect[i] !== v) {
+        m.protect[i] = v; n++;
+        if (m.feat[i] === F.TREE) { trees++; if (on && I.clearAt(m, i)) { I.setClear(state, i, 0); unmarked++; } }   // 保護優先：這棵樹原本標記要清除（或擋在要鋪的路上）的話，標記撤掉
+      }
     }
     if (!n) return fail(on ? '這個範圍已經都受保護了。' : '這個範圍本來就沒有保護。');
-    return { ok: true, reason: '', count: n, trees };
+    return { ok: true, reason: '', count: n, trees, unmarked };
+  });
+  // ── 整地（v0.02）──
+  // 這一格能不能標記清除：{ ok, reason, kind（D.CLEAR 的鍵）, name, marked（目前的標記 0／1／2）}
+  A.clearable = safe(function (state, x, y) {
+    if (!okState(state)) return fail('遊戲還沒開始。');
+    if (!isInt(x) || !isInt(y) || !I.inMap(state, x, y)) return fail('超出地圖了。');
+    const m = state.map, i = y * m.w + x, why = I.clearWhyNot(state, x, y), kind = I.clearKind(m, i);
+    if (why) return fail(why, { kind: '', name: '', marked: I.clearAt(m, i) });
+    return { ok: true, reason: '', kind, name: D.CLEAR[kind].name, marked: I.clearAt(m, i) };
+  });
+  // 標記（on 為真）或取消標記要清除的格。標記之後雜工有空會走過去動手清掉；不能清的格略過。
+  // 成功時附 count（這次改了幾格）、by（各種東西幾處，鍵為 D.CLEAR 的鍵）、skipped（選到但不能清的格數）與 note（第一個不能清的原因）。
+  A.markClear = safe(function (state, tiles, on) {
+    if (!okState(state)) return fail('遊戲還沒開始。');
+    const list = tileList(state, tiles);
+    if (!list.length) return fail('沒有選到任何格子。');
+    if (list.length > 4096) return fail('範圍太大了。');
+    const m = state.map, by = {}, seen = new Set();
+    let n = 0, already = 0, skipped = 0, note = '', empty = '', site = 0;
+    for (const t of list) {
+      const i = t.y * m.w + t.x;
+      if (seen.has(i)) continue;
+      seen.add(i);
+      const cur = I.clearAt(m, i);
+      if (on) {
+        if (cur) { already++; continue; }
+        const why = I.clearWhyNot(state, t.x, t.y);
+        if (why) { if (I.clearKind(m, i) || m.feat[i] === F.ELM || m.feat[i] === F.SPRING) { skipped++; note = note || why; } else empty = empty || why; continue; }   // 空地、河水的原因另外記，不蓋過「有東西但不能清」的原因
+        const k = I.clearKind(m, i);
+        I.setClear(state, i, 1); n++; by[k] = (by[k] || 0) + 1;
+      } else {
+        if (!cur) continue;
+        if (m.occ[i]) { site++; continue; }
+        I.setClear(state, i, 0); n++;
+      }
+    }
+    if (!n) {
+      if (on) return fail(skipped ? note : already ? '這裡已經標記要清除了。' : empty || '這裡沒有需要清除的東西。');
+      return fail(site ? '這幾格在工地裡：取消工地，才會停止清除。' : '這裡沒有清除標記可以取消。');
+    }
+    return { ok: true, reason: '', count: n, by, skipped, note: skipped ? note : '' };
   });
   A.setReserveDays = safe(function (state, n) {
     if (!okState(state)) return fail('遊戲還沒開始。');
@@ -5111,6 +5566,12 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
       else if (k === 'cold' && b.key === 'house') add('warn', `${n}沒有木柴取暖。`, b.door.x, b.door.y, 'building', b.id);
       else if (k === 'site_unclaimed' && false) add('info', '', 0, 0);
     }
+    // 整地：原木放不下時，標記的樹照砍，但木料只能劈成柴。玩家該知道（想留原木就蓋倉庫／伐木場）
+    const clearLogFull = I.clearLogFull(state);
+    if (clearLogFull) {
+      const m = state.map, ci = I.clearList(state).find(i => !m.occ[i] && m.clear[i] === 1 && I.clearKind(m, i) === 'tree');
+      add('info', `存放處的原木到上限了：標記要清除的 ${clearLogFull} 棵成樹照樣會砍，但木料只能當場劈成木柴。想留住原木，蓋倉庫或伐木場。`, ci % m.w, (ci / m.w) | 0);
+    }
     const order = { bad: 0, warn: 1, info: 2 };
     alerts.sort((a, b) => order[a.level] - order[b.level]);
     const t = I.stockTargets(state);
@@ -5121,7 +5582,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
       logs, firewood, water, alerts,
       // 以下是合約之外的補充
       laborers: hands.laborers, pendingHauls: hands.pending, tentPop, reserveDays: state.policy.reserveDays,
-      logsFree, lateNight: I.lateNight(Tm.hour),
+      logsFree, lateNight: I.lateNight(Tm.hour), clearMarks: I.clearCount(state), clearLogFull,
       dayLabel: I.dayLabel(state), hourLabel: I.hourLabel(Tm.hour), seasonName: D.SEASONS[Tm.season].name, year: Tm.year,
       weatherText: WEATHER[state.weather.kind] + '・' + TEMP[state.weather.temp], targets: t,
       goalsDone: state.goals.filter(g => g.done).length, goalsTotal: state.goals.length,
@@ -5243,16 +5704,28 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     if (m.protect[i] && f !== F.TREE) parts.push('護樹範圍：這裡長出的樹不會被砍。');
     const b = m.occ[i] ? S.building(state, m.occ[i]) : null;
     if (b) parts.push(I.bName(state, b) + '。');
+    // 整地（v0.02）：這一格有沒有標記、能不能清、為什麼還沒清
+    const mark = I.clearAt(m, i), ck = I.clearKind(m, i), whyNot = ck ? I.clearWhyNot(state, x, y) : '';
+    if (ter.id === T.ROCK && !f) parts.push(mark ? '岩石：敲掉之後會變成能蓋房子的草地。' : '岩石：不能通行。用「清除」標記，雜工會把它敲掉，變成能蓋房子的草地。');
+    let clearText = '';
+    if (mark && ck) {
+      let who = '';
+      for (const p of state.people) if (p.task && p.task.kind === 'clear' && p.task.tx === x && p.task.ty === y) { who = p.name; break; }
+      clearText = (mark === 2 ? '這一格劃了土路，要先清掉' + D.CLEAR[ck].name + '。' : b ? '在工地的範圍裡，要先清掉。' : '已標記清除。')
+        + (who ? who + '正要來清。' : ck === 'tree' && !b && !I.stowDest(state, 'log', D.BAL.TREE_LOGS, x, y) ? '等雜工有空來清。存放處的原木到上限了：砍下來只能當場劈成木柴（蓋倉庫或伐木場可以留住原木）。'
+          : b && b.key === 'house' && !b.householdId ? '等有人家認領這塊宅地才會動手。' : '等雜工有空來清（要緊的貨和工地排在前面）。');
+      parts.push(clearText);
+    }
     if (!parts.length) {
       if (ter.id === T.FERTILE) parts.push('沃土（舊田埂）：麥田種在這裡每格多收一份。');
       else if (ter.id === T.STONE) parts.push('舊石基：走起來很快，可以蓋房子。');
       else if (ter.id === T.SHALLOW) parts.push('淺灘：可以涉水，但走得很慢。磨坊要緊鄰河水。');
       else if (ter.id === T.WATER) parts.push('河水：只能從橋上過。');
-      else if (ter.id === T.ROCK) parts.push('岩石：不能通行，也不能蓋東西。');
       else if (ter.id === T.BANK) parts.push('河岸：可以蓋房子，走起來稍慢。');
       else parts.push(m.wear[i] >= 90 ? '草地：被踩出了一條小徑。' : '草地：可以蓋房子、鋪路。');
     }
-    return { terrainName: ter.name, featureName, text: parts.join(' '), x, y, buildingId: b ? b.id : 0, road: m.road[i], protect: m.protect[i], buildable: !!ter.build && !m.occ[i] };
+    return { terrainName: ter.name, featureName, text: parts.join(' '), x, y, buildingId: b ? b.id : 0, road: m.road[i], protect: m.protect[i], buildable: !!ter.build && !m.occ[i],
+             clear: mark, clearKind: ck, clearable: !!ck && !whyNot && !m.occ[i], clearWhyNot: whyNot, clearText };
   }, { terrainName: '', featureName: '', text: '' });
 
   // ── 其他整理（合約之外的補充）──
@@ -5268,13 +5741,14 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     const count = {};
     if (state) for (const b of state.buildings) count[b.key] = (count[b.key] || 0) + 1;
     const TOOL_DESC = { road: '拖曳鋪設土路，不花材料，立即完成。走在路上比草地快六成。', eraseRoad: '拖曳拆掉土路。舊木橋不能拆。',
-                        protect: '塗刷護樹範圍：伐木工不砍範圍內的樹。再塗一次可取消。', demolish: '拆掉建築或取消工地，退回已送到的材料與一半建材。' };
+                        clear: '拖曳框出要整地的範圍：雜工會走過去把裡面的樹木、樹樁、野果叢、花草、碎石和岩石清掉（岩石清完變成能蓋房子的草地）。砍下的成樹留下原木。從已標記的格開始拖是取消標記。老榆樹、泉眼、河水、舊石基和受保護的樹不能清。',
+                        protect: '塗刷護樹範圍：伐木工不砍範圍內的樹，也不能標記清除。再塗一次可取消。', demolish: '拆掉建築或取消工地，退回已送到的材料與一半建材。' };
     return D.BUILD_MENU.map(c => ({ cat: c.cat, items: c.items.map(it => {
       const def = it.key ? D.BUILDINGS[it.key] : null;
-      if (!def) return { tool: it.tool, key: null, name: it.name, desc: TOOL_DESC[it.tool] || '', cost: [], costText: '不花材料', needsText: '', sizeText: '', jobName: '', count: 0 };
+      if (!def) return { tool: it.tool, key: null, icon: it.icon || it.tool, name: it.name, desc: TOOL_DESC[it.tool] || '', cost: [], costText: '不花材料', needsText: '', sizeText: '', jobName: '', count: 0 };
       const cost = Object.keys(def.cost || {}).map(g => ({ good: g, name: D.GOODS[g].name, n: def.cost[g] }));
       return {
-        tool: it.tool, key: it.key, name: def.name, desc: def.desc, cost,
+        tool: it.tool, key: it.key, icon: it.key, name: def.name, desc: def.desc, cost,
         costText: cost.length ? cost.map(q => q.name + ' ' + q.n + ' 份').join('、') : '不花材料',
         needsText: def.needs === 'water' ? '要緊鄰河水' : def.needs === 'groundwater' ? '要在泉眼 5 格內，或河邊 3 格內' : def.variable ? `拖曳劃出 ${def.minSize}–${def.maxSize} 格見方的範圍，沃土上每格多收一份` : '',
         sizeText: def.variable ? `${def.minSize} × ${def.minSize} 到 ${def.maxSize} × ${def.maxSize} 格` : `${def.w} × ${def.h} 格`,
@@ -5319,6 +5793,8 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     s.v = FORMAT;
     if (!s.map.terrain || s.map.terrain.length !== s.map.w * s.map.h) throw new Error('存檔的地圖資料不完整。');
     if (!complete(s)) throw new Error(PARTIAL);
+    // 整地標記（v0.02 新增的欄位；舊存檔沒有就不加）：長度或內容不對的話整份丟掉，等於沒有標記
+    if (s.map.clear !== undefined && !(Array.isArray(s.map.clear) && s.map.clear.length === s.map.w * s.map.h && s.map.clear.every(v => v === 0 || v === 1 || v === 2))) delete s.map.clear;
     try { BH.Sim.reindex(s); } catch (e) { throw new Error(PARTIAL); }
     return s;
   };
@@ -5932,13 +6408,13 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
   // 麥田的一格。stage：0 未翻土、1 已翻土、2 已播種、3 抽長、4 成熟、5 收割後的殘茬
   S.farmTile = (stage, season, snow, variant) =>
     S.get('farm', `${stage},${season},${snow | 0},${variant | 0}`, { stage, season, snow: snow | 0, variant: variant | 0 });
-  // 建築。opts = { stage 0–4, season, snow 0–2, lit 窗內有燈, warm 屋內有暖源（屋簷雪先融）, rot 0|1（1 = 左右鏡像，門改朝 +y 面）,
+  // 建築。opts = { stage 0–4, season, snow 0–2, lit 窗內有燈, warm 屋內有暖源（屋簷雪先融）, rot 0–3（門朝 BH.DIRS 的哪一個方向；1 是 0 的左右鏡像，2、3 是門在屋後的背面視角，3 是 2 的鏡像）,
   //               variant 外觀變化 0–3, frame 動畫格 0–3（水輪、營火…）, ruin 廢墟外觀 }
   // 回傳 { c, ox, oy, roof: Sprite|null, smoke, lights, door, fw, fh }（後五項見 sprites_buildings.js 開頭與 DEV.md）
   const bArgs = (key, o) => {
     o = o || {};
     return { key, stage: o.stage == null ? 4 : o.stage, season: o.season | 0, snow: o.snow | 0, lit: !!o.lit, warm: !!o.warm,
-             rot: o.rot ? 1 : 0, variant: o.variant | 0, frame: (o.frame | 0) & 3, ruin: !!o.ruin };
+             rot: BH.rot(o.rot), variant: o.variant | 0, frame: (o.frame | 0) & 3, ruin: !!o.ruin };
   };
   const bKey = a => `${a.key},${a.stage},${a.season},${a.snow},${+a.lit},${+a.warm},${a.rot},${a.variant},${a.frame},${+a.ruin}`;
   S.building = (key, o) => { const a = bArgs(key, o); return S.get('building', bKey(a), a); };
@@ -7362,12 +7838,20 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
 // ═══ rot 的意義（和模擬的 doorFor 一致）═══
 //   rot 0：門在 +x 面（畫面右下），門外那一格是 (x + w, y + (h >> 1))。
 //   rot 1：門在 +y 面（畫面左下），門外那一格是 (x + (w >> 1), y + h)。佔地仍是 w × h，不交換。
-//   正方形佔地的建築，rot 1 剛好是 rot 0 的左右鏡像（但受光面仍在左邊，不是把圖翻過來）；
-//   倉庫（3 × 2）兩種 rot 是兩種格局：rot 0 門開在短邊的山牆，rot 1 門開在長邊中間。
+//   rot 2：門在 −x 面（背向鏡頭，畫面左上），門外那一格是 (x − 1, y + (h >> 1))。
+//   rot 3：門在 −y 面（背向鏡頭，畫面右上），門外那一格是 (x + (w >> 1), y − 1)。
+//   正方形佔地的建築，rot 1 剛好是 rot 0 的左右鏡像（但受光面仍在左邊，不是把圖翻過來）；rot 3 同樣是 rot 2 的鏡像。
+//   倉庫（3 × 2）兩種 rot 是兩種格局：rot 0／2 門開在短邊的山牆，rot 1／3 門開在長邊中間。
+//
+// ═══ 背面視角（rot 2、3，K.back）═══
+//   門在屋後，朝鏡頭的兩面牆是後牆與側牆：沒有門、門階與門前的小物，改成窗、靠牆的柴堆這類東西。
+//   整棟往前挪（K.sa）貼齊佔地的前緣，把原本留給門階／前院的那一條空到屋後；前院（採集棚的曬架、伐木場的場地、帳篷與倉庫的貨）也跟著搬到屋後，
+//   從屋角與屋頂上方露出來。門的線索是 backPorch()：屋後一座小門廊（兩柱、小山牆頂、柱上掛燈，lit 時發光），從屋子左後方露出屋簷。
+//   door、lights 都指向屋後那扇門；按住 Tab 淡化屋頂時，後牆內側看得到門板（innerDoor）。
 //
 // ═══ 作法 ═══
-//   內部用「門向座標」(a, b, z)：a 軸指向門外、b 軸是另一條水平軸；rot 0 時 (a, b) = (世界 x, 世界 y)，rot 1 時互換。
-//   所有幾何都經 P(K, a, b, z) 投影，所以每棟建築只寫一次，兩種 rot 都成立；面的明暗則依實際朝向決定（左面亮、右面暗）。
+//   內部用「門向座標」(a, b, z)：rot 0／2 時 (a, b) = (世界 x, 世界 y)，rot 1／3 時互換；正面視角 a 軸指向門外，背面視角門在 a 小的那一面。
+//   所有幾何都經 P(K, a, b, z) 投影，所以每棟建築只寫一次，鏡像的兩種 rot 都成立；面的明暗則依實際朝向決定（左面亮、右面暗）。
 //   plane() 畫任意不垂直的平面（地板、斜屋面），face() 畫垂直的牆面，兩者都是逐像素反算回面上的座標再取色，邊緣都是乾淨的 2:1 斜線。
 //   每棟建築分三層作畫：bk（墊在最底下、不描邊）、body（主體，最後描外輪廓）、fr（疊在最上面、不描邊：細木架、繩子、招牌）。
 (function () {
@@ -7417,9 +7901,9 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
 
   // ════════════════════════════ 作畫環境 ════════════════════════════
   function ctx(a, key) {
-    const def = D.BUILDINGS[key] || { w: 2, h: 2 }, rot = a.rot ? 1 : 0;
+    const def = D.BUILDINGS[key] || { w: 2, h: 2 }, r4 = BH.rot(a.rot), rot = r4 & 1;
     const K = {
-      key, rot, fw: def.w, fh: def.h,
+      key, rot, back: r4 >= 2, sa: 0, fw: def.w, fh: def.h,                     // rot：座標是否鏡像；back：背面視角（門在 a 小的那一面）；sa：整棟沿 a 軸往前挪的像素數
       la: (rot ? def.h : def.w) * 32, lb: (rot ? def.w : def.h) * 32,          // 門向座標的佔地：a 向深 la、b 向寬 lb
       stage: a.stage == null || def.cat === 'landmark' || key === 'farm' ? 4 : clamp(a.stage | 0, 0, 4),      // 地標沒有施工階段
       season: a.season & 3, snow: clamp(a.snow | 0, 0, 2),
@@ -7435,7 +7919,9 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     return K;
   }
   // 門向座標 → 緩衝區像素（小數）
-  const P = (K, a, b, z) => (K.rot ? [AX + b - a, AY + (a + b) / 2 - (z || 0)] : [AX + a - b, AY + (a + b) / 2 - (z || 0)]);
+  const P = (K, a, b, z) => { a += K.sa; return K.rot ? [AX + b - a, AY + (a + b) / 2 - (z || 0)] : [AX + a - b, AY + (a + b) / 2 - (z || 0)]; };
+  // 背面視角：整棟沿 a 軸往前挪，讓殼貼齊佔地前緣（挪偶數像素，畫面上才是整數位移）。回傳挪了多少。
+  const setBack = (K, sh) => { K.sa = K.back ? Math.max(0, (K.la - sh.a1 - sh.a0) & ~1) : 0; return K.sa; };
   const pt = (K, a, b, z) => { const p = P(K, a, b, z); return [Math.floor(p[0]), Math.floor(p[1])]; };
   // 相對於錨點的像素偏移（回傳給畫面模組用）
   const rel = (K, a, b, z) => { const p = P(K, a, b, z); return { x: Math.round(p[0] - AX), y: Math.round(p[1] - AY) }; };
@@ -7455,7 +7941,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     }
     x0 = Math.max(0, Math.floor(x0) - 1); x1 = Math.min(t.w - 1, Math.ceil(x1) + 1); y0 = Math.max(0, Math.floor(y0) - 1); y1 = Math.min(t.h - 1, Math.ceil(y1) + 1);
     for (let py = y0; py <= y1; py++) for (let px = x0; px <= x1; px++) {
-      const sx = (px + 0.5 - AX) * sg, sy = py + 0.5 - AY;
+      const sx = (px + 0.5 - AX) * sg - K.sa, sy = py + 0.5 - AY - K.sa / 2;
       const b = (sy + z0 - sx * (0.5 - ka)) / den, a = b + sx;
       if (a < a0 || a >= a1 || b < b0 || b >= b1) continue;
       const c = isFn ? G.col(fn(a, b, px, py)) : cv;
@@ -7473,7 +7959,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     }
     x0 = Math.max(0, Math.floor(x0) - 1); x1 = Math.min(t.w - 1, Math.ceil(x1) + 1); y0 = Math.max(0, Math.floor(y0) - 1); y1 = Math.min(t.h - 1, Math.ceil(y1) + 1);
     for (let py = y0; py <= y1; py++) for (let px = x0; px <= x1; px++) {
-      const sx = (px + 0.5 - AX) * sg, sy = py + 0.5 - AY;
+      const sx = (px + 0.5 - AX) * sg - K.sa, sy = py + 0.5 - AY - K.sa / 2;
       const u = isA ? c - sx : c + sx, z = (c + u) / 2 - sy;
       if (u < u0 || u >= u1 || z < z0 || z >= z1) continue;
       const col = isFn ? G.col(fn(u, z, px, py)) : cv;
@@ -7882,15 +8368,18 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
   // ════════════════════════════ 工地（階段 0–2）與階段 3 的殘留鷹架 ════════════════════════════
   // 階段 0：四角木樁、拉線、地上的石灰線
   function stakes(K) {
-    const a0 = 2, a1 = K.la - 2, b0 = 2, b1 = K.lb - 2, lime = K.snow ? SNOW[1] : pl[3];
+    K.sa = 0;                                                                    // 放樣階段畫的是整塊佔地，不挪
+    const a0 = 2, a1 = K.la - 2, b0 = 2, b1 = K.lb - 2, lime = K.snow ? SNOW[1] : pl[3], da = K.back ? a0 : a1;
     K.t = K.bk;
     const dash = (p0, p1) => { const n = Math.max(Math.abs(p1[0] - p0[0]), Math.abs(p1[1] - p0[1])); for (let i = 0; i <= n; i++) { if ((i >> 1) & 1) continue; const p = pt(K, p0[0] + (p1[0] - p0[0]) * i / n, p0[1] + (p1[1] - p0[1]) * i / n, 0); G.px(K.t, p[0], p[1], lime); } };
     dash([a0, b0], [a1, b0]); dash([a0, b0], [a0, b1]); dash([a1, b0], [a1, b1]); dash([a0, b1], [a1, b1]);
     K.t = K.body;
     const stake = (a, b) => { post(K, a, b, 0, 9, 2, WOOD[1]); const p = pt(K, a, b, 9); G.rect(K.t, p[0] - 1, p[1], 2, 1, K.snow ? SNOW[3] : wd[4]); };
-    stake(a0, b0); stake(a1, b0); stake(a0, b1);
-    // 門的位置：兩根短樁
-    post(K, a1, K.doorU - 6, 0, 4, 1, WOOD[1]); post(K, a1, K.doorU + 6, 0, 4, 1, WOOD[1]);
+    stake(a0, b0); stake(a1, b0);
+    // 門的位置：兩根短樁（背面視角在後面那一邊，樁之間的石灰線留一個缺口）
+    post(K, da, K.doorU - 6, 0, 4, 1, WOOD[1]); post(K, da, K.doorU + 6, 0, 4, 1, WOOD[1]);
+    if (K.back) { K.t = K.bk; for (let b = K.doorU - 5; b < K.doorU + 6; b++) { const p = pt(K, a0, b, 0); G.px(K.t, p[0], p[1], K.snow ? SNOW[2] : ea[3]); } K.t = K.body; }
+    stake(a0, b1);
     // 備用的木樁與木槌
     if (K.la >= 64) { const p = pt(K, K.la / 2 - 4, K.lb / 2 + 2, 0); stamp(K.t, p[0], p[1], ['..dd....', '.dcc.ee.', 'dccbbeeb', '.bb..bb.'], { d: wd[4], c: wd[3], b: wd[2], e: th[2] }); }
     stake(a1, b1);
@@ -7898,19 +8387,20 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     const str = { b: K.snow ? cl[2] : th[3] };
     beam(K, [a0, b0, 7], [a1, b0, 7], str, 1); beam(K, [a0, b0, 7], [a0, b1, 7], str, 1); beam(K, [a1, b0, 7], [a1, b1, 7], str, 1); beam(K, [a0, b1, 7], [a1, b1, 7], str, 1);
     const p = pt(K, a1, b1, 8); G.rect(K.t, p[0] + 1, p[1], 3, 2, fl[2]); G.px(K.t, p[0] + 3, p[1] + 1, fl[1]);       // 前樁上的藍布條
-    K.door = rel(K, a1, K.doorU, 0);
+    K.door = rel(K, da, K.doorU, 0);
   }
   // 石基：後半（內側面與頂）先畫，中間放東西，再畫前半
   function footBack(K, sh, hgt) {
     const t = 3;
     K.t = K.body;
     plane(K, sh.a0, sh.a1, sh.b0, sh.b1, 0, 0, 0, dirtTex(K.seed + 3, K.snow && K.stage < 3));
-    face(K, 'A', sh.a0 + t, sh.b0 + t, sh.b1, 0, hgt, stoneTex(STDK[K.tA], K.seed + 5));
+    const sA = stoneTex(STDK[K.tA], K.seed + 5), gap = K.back ? [K.doorU - 6, K.doorU + 6] : [1, 0];      // 背面視角：門洞留在後牆
+    face(K, 'A', sh.a0 + t, sh.b0 + t, sh.b1, 0, hgt, (u, z) => (u >= gap[0] && u < gap[1] ? 0 : sA(u, z)));
     face(K, 'B', sh.b0 + t, sh.a0 + t, sh.a1, 0, hgt, stoneTex(STDK[K.tB], K.seed + 6));
-    plane(K, sh.a0, sh.a0 + t, sh.b0, sh.b1, hgt, 0, 0, STON[2].b); plane(K, sh.a0, sh.a1, sh.b0, sh.b0 + t, hgt, 0, 0, STON[2].b);
+    plane(K, sh.a0, sh.a0 + t, sh.b0, sh.b1, hgt, 0, 0, (a, b) => (b >= gap[0] && b < gap[1] ? 0 : STON[2].b)); plane(K, sh.a0, sh.a1, sh.b0, sh.b0 + t, hgt, 0, 0, STON[2].b);
   }
   function footFront(K, sh, hgt) {
-    const t = 3, gap = [K.doorU - 6, K.doorU + 6];
+    const t = 3, gap = K.back ? [1, 0] : [K.doorU - 6, K.doorU + 6];
     K.t = K.body;
     plane(K, sh.a1 - t, sh.a1, sh.b0, sh.b1, hgt, 0, 0, (a, b) => (b >= gap[0] && b < gap[1] ? 0 : STON[2].b));
     plane(K, sh.a0, sh.a1, sh.b1 - t, sh.b1, hgt, 0, 0, STON[2].b);
@@ -8009,20 +8499,21 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
   }
   // 殼沒有佔滿整塊地時（採集棚、伐木場的前院）：工地階段把前院也整平，留著放樣的角樁，堆一點料，整塊佔地才看得出來。
   function yard(K, sh) {
-    const a0 = sh.a1 + 2, a1 = K.la - 2, b0 = 2, b1 = K.lb - 2, sd = K.seed + 17;
+    // 背面視角：前院在屋後（殼往前挪了 K.sa）
+    const bk = K.back, a0 = bk ? 2 - K.sa : sh.a1 + 2, a1 = bk ? sh.a0 - 2 : K.la - 2, b0 = 2, b1 = K.lb - 2, sd = K.seed + 17, ao = bk ? a0 : a1;
     K.t = K.bk;
     plane(K, a0, a1, b0, b1, 0, 0, 0, (a, b, px, py) => {
-      const e = Math.min(a1 - a, b - b0, b1 - b);
+      const e = Math.min(bk ? a - a0 : a1 - a, b - b0, b1 - b);
       if (G.bayer(px, py) >= (e < 2 ? 5 : e < 4 ? 10 : 14)) return 0;
       const k = hash(a | 0, b | 0, sd);
       return K.snow ? (k < 0.25 ? SNOW[1] : SNOW[2]) : k < 0.1 ? ea[2] : k > 0.94 ? ea[4] : ea[3];
     });
     K.t = K.body;
     const stake = (a, b) => { post(K, a, b, 0, 8, 2, WOOD[1]); const p = pt(K, a, b, 8); G.rect(K.t, p[0] - 1, p[1], 2, 1, K.snow ? SNOW[3] : wd[4]); };
-    stake(a1, b0);
+    stake(ao, b0);
     logPile(K, a0 + 4, K.lb - 30, 14, 'a', 3, K.stage === 1 ? 2 : 1, 2);
-    if (K.stage === 1) crate(K, a0 + 6, 12, 7, 5, 0, STON);
-    stake(a1, b1);
+    if (K.stage === 1) crate(K, a0 + 6, bk ? K.lb - 44 : 12, 7, 5, 0, STON);
+    stake(ao, b1);
   }
   // 階段 0–2 的共用畫法。回傳 true 表示已畫完。
   function construct(K, sh) {
@@ -8030,6 +8521,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     if (K.stage === 0) { stakes(K); return true; }
     const fh = 4;
     if (sh.a1 < K.la - 12) yard(K, sh);
+    if (K.back) { K.t = K.body; post(K, sh.a0 - 1, K.doorU - 7, 0, 7, 2, WOOD[1]); post(K, sh.a0 - 1, K.doorU + 7, 0, 7, 2, WOOD[1]); }      // 屋後門洞兩側的門樁
     footBack(K, sh, fh);
     if (K.stage === 1) {
       scaffold(K, sh, true, sh.H + 5, true);
@@ -8046,7 +8538,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
       shade(K, [[sh.a0, sh.b0, sh.H], [sh.a1, sh.b0, sh.H], [sh.a0, sh.b1, sh.H], [sh.a1, sh.b1, sh.H]]);
     }
     if (K.snow) snowCap(K.body, K.snow * 0.45, K.seed, 1);
-    K.door = rel(K, sh.a1, K.doorU, 0);
+    K.door = rel(K, K.back ? sh.a0 : sh.a1, K.doorU, 0);
     return true;
   }
   // 階段 3：屋面鋪好了，B 面還留著一段鷹架，A 面靠著梯子，地上剩一點料
@@ -8057,6 +8549,47 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     beam(K, [a0, b1, z], [a1, b1, z], SCAF, 2); beam(K, [a0, b1, 1], [a1, b1, z], { b: th[1] }, 1);
     plane(K, a0, a1, b1 - 3, b1 + 1, z + 1, 0, 0, (a, b) => (Math.floor(a) % 6 === 0 ? th[1] : th[3]));
     ladder(K, sh.a1 + 6, sh.b0 + 7, sh.a1 + 1, sh.b0 + 7, sh.H + 1, true);
+  }
+
+  // ════════════════════════════ 背面視角：屋後的門 ════════════════════════════
+  // 屋後的小門廊：門在 a = a0 那一面（背向鏡頭），本體擋住了門板，所以在門外搭一座看得到的小門廊——
+  // 兩根柱子撐著垂直於後牆的小山牆頂，從屋子的後方露出屋簷；另外在佔地靠門那一側、朝鏡頭的屋角外立一根門燈柱
+  // （整根都看得到，lit 時發光），玩家一眼就知道門在這個屋角的後面。
+  // 要在畫室內與牆之前呼叫（它在整棟屋子的後面）。o = { hw 半寬, len 伸出多遠, eave 簷高, rise, mat, lamp: false 不立燈柱 }
+  function backPorch(K, a0, dU, o) {
+    o = o || {};
+    const hw = o.hw || 8, len = o.len || 12, ez = o.eave || 17, rise = o.rise || 10, mat = o.mat || 'tile', aO = a0 - len, bL = dU + hw - 1;
+    K.t = K.body;
+    if (o.lamp !== false) {
+      const la = -1 - K.sa, lb = K.lb - 2, on = K.lit && !K.unf;                      // 佔地左後角的外緣：不會被屋簷蓋住
+      post(K, la, lb, 0, 14, 2, K.unf ? SCAF : WOOD[1]);
+      if (!K.unf) {
+        stampAt(K, la, lb, 14, ['..i..', '.iii.', 'iyyyi', 'iywyi', 'iyyyi', '.iii.'], { i: ir[0], y: on ? fi[3] : WA[1], w: on ? fi[4] : WA[3] });
+        if (on) { const q = rel(K, la, lb, 17); K.lights.push({ x: q.x, y: q.y, r: 18 }); }
+      }
+      shade(K, [[la - 1, lb - 1, 0], [la + 1, lb + 1, 0], [la - 1, lb - 1, 16], [la + 1, lb + 1, 16]]);
+    }
+    // 門階
+    box(K, aO + 2, a0, dU - hw + 2, dU + hw - 2, 0, 2, STON, (f, u, v, m) => (f === 'T' && K.snow ? SNOW[3] : m.b));
+    post(K, aO + 1, dU - hw + 1, 0, ez, 2, WOOD[0]);
+    if (K.unf) {
+      // 屋面階段：只立了柱子與脊木
+      post(K, aO + 1, bL, 0, ez, 2, SCAF);
+      beam(K, [aO + 1, dU - hw + 1, ez], [aO + 1, dU, ez + rise], SCAF, 1); beam(K, [aO + 1, dU, ez + rise], [aO + 1, bL, ez], SCAF, 1);
+      beam(K, [aO + 1, dU, ez + rise], [a0, dU, ez + rise], SCAF, 2);
+    } else {
+      // 靠鏡頭那一側的矮欄
+      face(K, 'B', bL + 1, aO + 1, a0, 2, 9, (u, z) => (Math.floor(z) === 8 || (Math.floor(u - aO) % 4 === 1) ? WOOD[K.tB].b : 0));
+      post(K, aO + 1, bL, 0, ez, 2, WOOD[K.tB]);
+      gableRoof(K, { a0: aO, a1: a0 + 4, b0: dU - hw, b1: dU + hw, z: ez, rise, axis: 'a', over: 1, mat, seed: K.seed + 77 });
+    }
+    shadeBox(K, aO, a0, dU - hw, dU + hw, ez);
+    K.door = rel(K, a0 - 2, dU, 0);
+  }
+  // 後牆內側的門板（屋頂淡出時看得到門在哪）。在 interior() 之後呼叫。
+  function innerDoor(K, sh, dU, w, h, o) {
+    K.t = K.body;
+    door(K, 'A', sh.a0 + (sh.t || 2) + 0.01, dU, w, h, 1, Object.assign({ noSet: true }, o || {}));
   }
 
   // ════════════════════════════ 收尾 ════════════════════════════
@@ -8079,28 +8612,35 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
   // ════════════════════════════ 住宅 ════════════════════════════
   // 四種外觀：0 屋脊橫向的瓦頂、1 山牆朝門的瓦頂（側邊晾衣繩）、2 茅草頂（門邊柴堆）、3 山牆朝門、藍窗板與花箱
   function house(K) {
-    const v = K.variant, axis = (v & 1) ? 'a' : 'b', mat = v === 2 ? 'thatch' : 'tile';
+    const v = K.variant, axis = (v & 1) ? 'a' : 'b', mat = v === 2 ? 'thatch' : 'tile', bk = K.back;
     const sh = { a0: 2, a1: 58, b0: 2, b1: v === 1 ? 54 : 61, H: 26, rise: mat === 'thatch' ? 26 : 22, axis, mat, over: mat === 'thatch' ? 4 : 3 };
+    setBack(K, sh);
     if (construct(K, sh)) return;
-    const dU = v === 1 ? 40 : K.doorU - 2, H = sh.H, lit = K.lit;
+    const dU = v === 1 ? (bk ? 44 : 40) : K.doorU - 2, H = sh.H, lit = K.lit;
+    const dcol = ['wood', 'green', 'wood', 'blue'][v], shut = [null, null, null, 'blue'][v];
+    if (bk) backPorch(K, sh.a0, dU, { mat, hw: 8 });
     interior(K, sh);
+    if (bk) innerDoor(K, sh, dU, 10, 20, { col: dcol });
     // 陳設：床、桌、爐
     K.t = K.body;
-    const hb = axis === 'b' ? [26, 8] : [8, 26];                         // 爐與煙囪的位置（靠後牆）
+    const hb = axis === 'b' ? [26, 8] : bk ? [44, 10] : [8, 26];         // 爐與煙囪的位置（靠門對面或側面的牆，不擋門）
     if (!K.unf) {
+      const fa = bk ? 34 : 0, ta = bk ? -22 : 0;                         // 門在屋後時，床移到前牆邊、桌子移到後半
       box(K, hb[0], hb[0] + 9, hb[1], hb[1] + 9, 0, 12, STDK, (f, u, z, m) => (f !== 'T' && z < 7 && Math.abs(u - (f === 'A' ? hb[1] : hb[0]) - 4.5) < 2.5 ? (K.warm || lit ? fi[2] : wd[0]) : m.b));
-      box(K, 6, 20, 34, 56, 0, 5, WOOD, (f, u, z2, m) => (f === 'T' ? (z2 < 40 ? pl[3] : (Math.floor(z2) % 6 === 0 ? fl[1] : fl[2])) : m.b));      // 床
-      box(K, 36, 46, 14, 24, 0, 7, WOOD); stampAt(K, 41, 19, 8, ['.b.', 'bcb'], { b: th[3], c: th[2] });                                           // 桌與麵包
+      box(K, 6 + fa, 20 + fa, 34, 56, 0, 5, WOOD, (f, u, z2, m) => (f === 'T' ? (z2 < 40 ? pl[3] : (Math.floor(z2) % 6 === 0 ? fl[1] : fl[2])) : m.b));      // 床
+      box(K, 36 + ta, 46 + ta, 14, 24, 0, 7, WOOD); stampAt(K, 41 + ta, 19, 8, ['.b.', 'bcb'], { b: th[3], c: th[2] });                                 // 桌與麵包
     }
-    // 牆
-    const wa = { posts: [sh.b0, dU - 8, dU + 6, sh.b1 - 2], rails: [12], braces: [] };
+    // 牆（背面視角：朝鏡頭的是後牆，沒有門，開兩扇窗）
+    const w2 = v === 1 ? 42 : 46;
+    const wa = bk ? { posts: [sh.b0, 24, 34, sh.b1 - 2], rails: [12], braces: [] } : { posts: [sh.b0, dU - 8, dU + 6, sh.b1 - 2], rails: [12], braces: [] };
     const wb = { posts: [sh.a0, 18, 38, sh.a1 - 2], rails: [12], braces: [[sh.a0 + 2, 12, 18, 5], [sh.a1 - 2, 12, 40, 5]] };
     if (axis === 'a') { wa.rails = [12, H - 1]; wa.braces = [[sh.b0 + 2, H, 14, 13]]; } else { wb.rails = [12, H - 1]; }
     if (v === 2) { wa.braces = [[sh.b0 + 2, 12, 14, 5]]; }
     frontWalls(K, sh, wa, wb);
-    const dcol = ['wood', 'green', 'wood', 'blue'][v], shut = [null, null, null, 'blue'][v];
-    door(K, 'A', sh.a1, dU, 10, 20, 2, { col: dcol });
-    face(K, 'A', sh.a1 + 2, dU - 6, dU + 6, 0, 2, STON[K.tA].l); plane(K, sh.a1, sh.a1 + 2, dU - 6, dU + 6, 2, 0, 0, K.snow ? SNOW[3] : STON[2].b);   // 門階
+    if (!bk) {
+      door(K, 'A', sh.a1, dU, 10, 20, 2, { col: dcol });
+      face(K, 'A', sh.a1 + 2, dU - 6, dU + 6, 0, 2, STON[K.tA].l); plane(K, sh.a1, sh.a1 + 2, dU - 6, dU + 6, 2, 0, 0, K.snow ? SNOW[3] : STON[2].b);   // 門階
+    } else win(K, 'A', sh.a1, w2, 16, 8, 8, { shutter: shut });
     win(K, 'A', sh.a1, v === 1 ? 14 : 16, 16, 8, 8, { shutter: shut });
     if (axis === 'a' && !K.unf) win(K, 'A', sh.a1, (sh.b0 + sh.b1) / 2, H + 9, 5, 5, { sill: false, r: 8 });          // 閣樓小窗
     win(K, 'B', sh.b1, 28, 16, 8, 8, { shutter: shut });
@@ -8109,13 +8649,19 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     // 門外的小物
     if (!K.unf) {
       K.t = K.body;
-      if (v === 0) { barrel(K, sh.a1 + 4, 28, 0); stampAt(K, sh.a1 + 3, 8, 0, ['.f.f.', 'gfgfg', '.ggg.', '.ccc.'], { f: Pal.flower[K.season === 3 ? 0 : 2], g: Pal.grass[K.season][2], c: rf[2] }); }
-      if (v === 2) { woodStack(K, 'A', sh.a1 + 5, 6, 24, 0, 9, 5); stampAt(K, sh.a1 + 3, 30, 0, ['..a.', '.aa.', 'cccb', 'c..b'], { a: ir[2], c: wd[3], b: wd[2] }); }
+      if (v === 0 && bk) { tuft(K, sh.a1 + 1, 27, 4); tuft(K, sh.a1 + 1, 34, 3); }                 // 後牆腳只有雜草
+      if (v === 2 && bk) woodStack(K, 'A', sh.a1 + 2, 23, 39, 0, 9, 2);                            // 柴堆貼著後牆疊在兩窗之間
+      if (v === 0 && !bk) { barrel(K, sh.a1 + 4, 28, 0); stampAt(K, sh.a1 + 3, 8, 0, ['.f.f.', 'gfgfg', '.ggg.', '.ccc.'], { f: Pal.flower[K.season === 3 ? 0 : 2], g: Pal.grass[K.season][2], c: rf[2] }); }
+      if (v === 2 && !bk) { woodStack(K, 'A', sh.a1 + 5, 6, 24, 0, 9, 5); stampAt(K, sh.a1 + 3, 30, 0, ['..a.', '.aa.', 'cccb', 'c..b'], { a: ir[2], c: wd[3], b: wd[2] }); }
       if (v === 3) {
         // 窗下的花箱與門邊長凳
         face(K, 'A', sh.a1 + 1, 11, 21, 8, 11, WOOD[K.tA].b);
         if (K.season !== 3) for (let i = 0; i < 5; i++) { const p = pt(K, sh.a1 + 1, 12 + i * 2, 12); G.px(K.t, p[0], p[1], i & 1 ? Pal.flower[2] : Pal.flower[1]); G.px(K.t, p[0], p[1] + 1, gr[3]); }
-        box(K, sh.a1 + 1, sh.a1 + 5, 24, 36, 3, 5, WOOD); post(K, sh.a1 + 4, 25, 0, 3, 1, WOOD[0]); post(K, sh.a1 + 4, 35, 0, 3, 1, WOOD[0]);
+        if (!bk) { box(K, sh.a1 + 1, sh.a1 + 5, 24, 36, 3, 5, WOOD); post(K, sh.a1 + 4, 25, 0, 3, 1, WOOD[0]); post(K, sh.a1 + 4, 35, 0, 3, 1, WOOD[0]); }
+        else {
+          face(K, 'A', sh.a1 + 1, w2 - 5, w2 + 5, 8, 11, WOOD[K.tA].b);
+          if (K.season !== 3) for (let i = 0; i < 5; i++) { const p = pt(K, sh.a1 + 1, w2 - 4 + i * 2, 12); G.px(K.t, p[0], p[1], i & 1 ? Pal.flower[1] : Pal.flower[2]); G.px(K.t, p[0], p[1] + 1, gr[3]); }
+        }
       }
       if (v === 1) {
         // 側邊的晾衣繩
@@ -8125,7 +8671,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
         const cols = [[pl[3], pl[2]], [fl[2], fl[1]], [rf[3], rf[2]], [pl[3], pl[2]]];
         if (K.season !== 3 || !K.snow) for (let i = 0; i < 4; i++) { const p = pt(K, 15 + i * 9, 60, 15); G.rect(K.t, p[0] - 2, p[1] + 1, 5, 6 + (i & 1), cols[i][0]); G.rect(K.t, p[0] + 1, p[1] + 1, 2, 6 + (i & 1), cols[i][1]); }
         K.t = K.body;
-        basket(K, sh.a1 + 4, 14, 0, pl[3]);
+        if (!bk) basket(K, sh.a1 + 4, 14, 0, pl[3]);
       }
     } else leftovers(K, sh);
     // 屋頂
@@ -8256,7 +8802,8 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     face(K, 'B', s1, s0, s1, zS, zT, wallF('B'));
     // 塔頂的牆厚與鐘室的橫樑（屋頂淡出時看得到）
     plane(K, s0, s1, s0, s1, zT, 0, 0, (a, b) => { const e = Math.min(a - s0, s1 - a, b - s0, s1 - b); return e < 3 ? STON[2].b : (Math.abs(a - uc) < 1.2 || Math.abs(b - uc) < 1.2 ? wd[2] : wd[0]); });
-    door(K, 'A', s1, uc, 10, 19, zS, { arch: true, col: 'old' });
+    if (K.back) { K.door = rel(K, 2, uc, 0); face(K, 'A', s1, uc - 1.5, uc + 1.5, 14, 26, st[0]); }                       // 背面視角：拱門在塔的另一面，這一面只有一道窄窗
+    else door(K, 'A', s1, uc, 10, 19, zS, { arch: true, col: 'old' });
     // 藤蔓與藍布旗
     ivy(K, 'B', s1, s0, s0 + 24, zS, 64, sd + 20, 0.75); ivy(K, 'A', s1, s1 - 11, s1, zS, 34, sd + 21, 0.6);
     face(K, 'B', s1 + 0.5, 37, 45, 62, 80, (u, z) => {
@@ -8336,17 +8883,25 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     const L = rel(K, c, c, 6);
     K.lights.push({ x: L.x, y: L.y, r: big ? 48 : 30 });
     K.smoke = rel(K, c, c, H0 + 8);
-    K.door = rel(K, 30, c, 0);
+    K.door = rel(K, K.back ? 2 : 30, c, 0);
   }
 
   // ════════════════════════════ 公用帳篷 ════════════════════════════
   // 帆布（屋頂層）蓋住 a 4–46；門前那一條堆著箱子、木桶與原木。積雪時帆布在撐桿之間下垂。
   function tent(K) {
-    const sd = K.seed, a0 = 4, a1 = 46, b0 = 3, b1 = 61, am = 25, WH = 10, PK = 31, dU = K.doorU;
+    const sd = K.seed, a0 = 4, a1 = 46, b0 = 3, b1 = 61, am = 25, WH = 10, PK = 31, dU = K.doorU, bk = K.back;
+    setBack(K, { a0, a1 });
     const sag = [0.8, 2.6, 4.6][K.snow], span = (b1 - b0) / 2;
     const ridge = b => PK - sag * Math.pow(Math.sin(Math.PI * (((b - b0) % span) / span)), 2);
     const zf = (a, b) => { const t = 1 - Math.abs(a - am) / (a1 - am); return WH + (ridge(b) - WH) * t - sag * 0.6 * Math.sin(Math.PI * t); };
     K.t = K.body;
+    if (bk) {
+      // 背面視角：物資堆在帳篷後面的門口旁，從左後方露出來
+      logPile(K, -11, 38, 18, 'b', 3, 2, 2);
+      crate(K, -9, 26, 8, 6, 0); barrel(K, -3, 60, 0); sack(K, -8, 61, 0); sack(K, -1, 52, 0, true);
+      post(K, a0 - 5, dU - 6, 0, 10, 1, WOOD[1]); post(K, a0 - 5, dU + 6, 0, 10, 1, WOOD[1]);
+      plane(K, a0 - 6, a0 + 1, dU - 7, dU + 7, 9.5 - (a0 - 6) * 0.6, 0.6, 0, (a, b) => (Math.abs(b - dU) > 6 || a < a0 - 5 ? CLTH[2].d : K.snow === 2 ? SNOW[3] : CLTH[2].b));   // 門簾撐起來的雨遮
+    }
     // 地布、鋪蓋、撐桿
     plane(K, a0, a1, b0, b1, 0, 0, 0, (a, b) => (Math.floor(a + b) % 9 === 0 ? cl[0] : hash(a | 0, b | 0, sd) < 0.08 ? cl[0] : cl[1]));
     const blank = [fl[2], rf[3], gr[3], th[2], fl[3], rf[2]];
@@ -8358,15 +8913,17 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     crate(K, 30, 24 + b0 + 3, 8, 6, 0); crate(K, 31, 24 + b0 + 12, 7, 5, 0);
     for (const b of [b0 + 1, (b0 + b1) / 2, b1 - 1]) post(K, am, b, 0, PK - 1, 2, WOOD[1]);
     // 門前的物資：原木、箱子、木桶、麻袋
-    logPile(K, 50, 5, 20, 'b', 3, 2, 2);
-    crate(K, 50, 28, 9, 7, 0); crate(K, 51, 29, 7, 5, 7, OLDW); crate(K, 55, 19, 7, 6, 0, OLDW);
-    barrel(K, 59, 35, 0); sack(K, 52, 58, 0); sack(K, 57, 60, 0); sack(K, 54, 61, 0, true);
-    if (K.snow) snowCap(K.body, K.snow * 0.45, sd, K.snow, AX - 20);
+    if (!bk) {
+      logPile(K, 50, 5, 20, 'b', 3, 2, 2);
+      crate(K, 50, 28, 9, 7, 0); crate(K, 51, 29, 7, 5, 7, OLDW); crate(K, 55, 19, 7, 6, 0, OLDW);
+      barrel(K, 59, 35, 0); sack(K, 52, 58, 0); sack(K, 57, 60, 0); sack(K, 54, 61, 0, true);
+      if (K.snow) snowCap(K.body, K.snow * 0.45, sd, K.snow, AX - 20);
+    } else if (K.snow) { if (K.rot) snowCap(K.body, K.snow * 0.45, sd, K.snow, AX + 44); else snowCap(K.body, K.snow * 0.45, sd, K.snow, 0, null, AX - 44); }
     shade(K, [[a0, b0, 0], [a1, b0, 0], [a0, b1, 0], [a1, b1, 0], [a0, b0, WH], [a1, b0, WH], [a0, b1, WH], [a1, b1, WH], [am, b0, PK], [am, b1, PK]]);
-    K.door = rel(K, a1, dU, 0);
+    K.door = rel(K, bk ? a0 - 2 : a1, dU, 0);
     // 帆布
     roofLayer(K);
-    const inDoor = (a, b) => Math.abs(b - dU) < 6.5 && a > a1 - 9 + Math.abs(b - dU) * 0.9;
+    const inDoor = (a, b) => !bk && Math.abs(b - dU) < 6.5 && a > a1 - 9 + Math.abs(b - dU) * 0.9;
     const canvas = (lv, sdd) => (a, b) => {
       if (lv !== 2 && inDoor(a, b)) return K.lit ? (a > a1 - 3 ? wn[1] : wn[2]) : wd[0];
       const d = Math.abs(a - am), t = d / (a1 - am);
@@ -8383,7 +8940,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     const mA = CLTH[K.tA], mB = CLTH[K.tB];
     face(K, 'A', a1, b0, b1, 0, WH + 1, (u, z) => {
       if (z > zf(a1 - 0.3, u) + 0.4) return 0;
-      if (Math.abs(u - dU) < 6.5) return K.lit ? (z < 3 ? wn[1] : wn[2]) : (z < 2 ? cl[0] : wd[0]);
+      if (!bk && Math.abs(u - dU) < 6.5) return K.lit ? (z < 3 ? wn[1] : wn[2]) : (z < 2 ? cl[0] : wd[0]);
       if (K.snow && z < 2 && hash(u | 0, 1, sd) < 0.6) return SNOW[2];
       return (Math.floor(u) + 256) % 9 === 0 || z >= WH - 1 ? mA.d : mA.b;
     });
@@ -8391,20 +8948,20 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
       const top = zf(u, b1 - 0.3);
       if (z > top) return 0;
       if (z > top - 1.5) return mB.d;
-      if (Math.abs(u - am) < 1) return mB.d;
+      if (Math.abs(u - am) < 1) return bk && K.lit && z < PK - 8 ? wn[2] : mB.d;                       // 背面視角：夜裡帳內的燈從山牆的接縫透出來
       if (K.snow && z < 2 && hash(u | 0, 2, sd) < 0.6) return SNOW[3];
       return z < WH && Math.floor(z) === WH - 1 ? mB.d : (hash(u | 0, z | 0, sd + 3) < 0.03 ? mB.d : mB.b);
     });
     // 門簾撐起來的雨遮
-    plane(K, a1 - 2, a1 + 5, dU - 7, dU + 7, 14 + (a1 - 2) * 0.6, -0.6, 0, (a, b) => (Math.abs(b - dU) > 6 || a > a1 + 4 ? CLTH[2].d : K.snow === 2 ? SNOW[3] : CLTH[2].b));
+    if (!bk) plane(K, a1 - 2, a1 + 5, dU - 7, dU + 7, 14 + (a1 - 2) * 0.6, -0.6, 0, (a, b) => (Math.abs(b - dU) > 6 || a > a1 + 4 ? CLTH[2].d : K.snow === 2 ? SNOW[3] : CLTH[2].b));
     K.t = K.rfr;
-    post(K, a1 + 4, dU - 6, 0, 10, 1, WOOD[1]); post(K, a1 + 4, dU + 6, 0, 10, 1, WOOD[1]);
+    if (!bk) { post(K, a1 + 4, dU - 6, 0, 10, 1, WOOD[1]); post(K, a1 + 4, dU + 6, 0, 10, 1, WOOD[1]); }
     // 營繩、營釘、桿頂的藍旗
     for (const q of [[a1, b1, a1 + 5, b1 + 3], [a0, b1, a0 - 2, b1 + 4], [a1, b0, a1 + 5, b0 - 3]]) { beam(K, [q[0], q[1], WH], [q[2], q[3], 0], { b: cl[1] }, 1); post(K, q[2], q[3], 0, 3, 1, WOOD[0]); }
     { const p = pt(K, am, b1 - 1, PK); G.vline(K.t, p[0], p[1] - 10, 10, wd[2]);
       const w = [0, 1, 1, 0][K.frame];
       for (let i = 0; i < 8; i++) for (let j = 0; j < 5 - (i > 5 ? i - 5 : 0); j++) G.px(K.t, p[0] + 1 + i, p[1] - 10 + j + (i > 3 ? w : 0) + (i > 5 ? 1 : 0), j === 0 ? fl[3] : i > 4 ? fl[1] : fl[2]); }
-    if (K.lit) { const q = rel(K, a1, dU, 5); K.lights.push({ x: q.x, y: q.y, r: 20 }); }
+    if (K.lit) { const q = rel(K, bk ? a0 - 3 : a1, dU, 5); K.lights.push({ x: q.x, y: q.y, r: 20 }); }
   }
 
   // ════════════════════════════ 舊穀倉 ════════════════════════════
@@ -8412,14 +8969,16 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
   const STAD = ['.eeeee.', 'eddddcb', '.ddccb.', '..dcb..', '..dcb..', '..dcb..', '.ddccb.'];
   function oldgranary(K) {
     const sd = K.seed, zF = 8, dU = K.doorU - 2;
-    const sh = { a0: 3, a1: 57, b0: 3, b1: 61, H: 30, rise: 18, axis: 'b', mat: 'shingle', over: 3 };
+    const sh = { a0: 3, a1: 57, b0: 3, b1: 61, H: 30, rise: 18, axis: 'b', mat: 'shingle', over: 3 }, bk = K.back;
+    setBack(K, sh);
+    if (bk) { K.t = K.body; box(K, sh.a0 - 6, sh.a0 - 3, dU - 5, dU + 5, 0, 3, OLDW); box(K, sh.a0 - 3, sh.a0, dU - 5, dU + 5, 0, zF - 2, OLDW); }      // 木階在屋後
     interior(K, sh, { floor: dirtTex(sd + 3), inner: { mat: 'plank', old: true, rails: [] } });
     K.t = K.body;
     plane(K, sh.a0, sh.a1, sh.b0, sh.b1, zF, 0, 0, (a, b) => ((Math.floor(a) + 256) % 5 === 0 ? ea[1] : ea[2]));
     // 倉裡的存麥
     { const p = pt(K, 22, 22, zF); for (let y = 0; y < 8; y++) { const w = 4 + y * 2; G.rect(K.t, p[0] - w, p[1] - 8 + y, w * 2, 1, y < 2 ? Pal.wheat[4] : Pal.wheat[3]); G.rect(K.t, p[0] + w - 4, p[1] - 8 + y, 4, 1, Pal.wheat[2]); } }
     sack(K, 40, 14, zF); sack(K, 46, 20, zF); sack(K, 14, 46, zF);
-    frontWalls(K, sh, { mat: 'plank', old: true, base: 0, posts: [sh.b0, dU - 8, dU + 6, sh.b1 - 2], rails: [zF, sh.H - 1] },
+    frontWalls(K, sh, { mat: 'plank', old: true, base: 0, posts: bk ? [sh.b0, 30, sh.b1 - 2] : [sh.b0, dU - 8, dU + 6, sh.b1 - 2], rails: [zF, sh.H - 1] },
       { mat: 'plank', old: true, base: 0, posts: [sh.a0, 30, sh.a1 - 2], rails: [zF, 20] });
     // 架高的底下：暗處與石礎
     face(K, 'A', sh.a1, sh.b0, sh.b1, 0, zF, wd[0]); face(K, 'B', sh.b1, sh.a0, sh.a1, 0, zF, wd[0]);
@@ -8431,14 +8990,16 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     face(K, 'A', sh.a1, 9, 21, 17, 27, (u, z) => (Math.floor(z) === 18 || Math.floor(z) === 25 ? (Math.floor(u) % 4 === 2 ? ir[0] : nA(u, z)) : nA(u, z)));
     face(K, 'B', sh.b1, 36, 48, 10, 19, (u, z) => (Math.floor(z) === 11 || Math.floor(z) === 17 ? (Math.floor(u) % 4 === 2 ? ir[0] : nB(u, z)) : nB(u, z)));
     face(K, 'B', sh.b1, 12, 16, 22, 30, nB);
-    door(K, 'A', sh.a1, dU, 9, 16, zF + 1, { col: 'old' });
-    face(K, 'A', sh.a1 + 0.5, dU - 6, dU + 6, zF + 8, zF + 10, WOOD[K.tA].l);                                         // 門閂
+    if (!bk) {
+      door(K, 'A', sh.a1, dU, 9, 16, zF + 1, { col: 'old' });
+      face(K, 'A', sh.a1 + 0.5, dU - 6, dU + 6, zF + 8, zF + 10, WOOD[K.tA].l);                                       // 門閂
+    } else face(K, 'A', sh.a1, 40, 46, 19, 24, wd[0]);                                                                // 後牆只有一個通風口
     face(K, 'B', sh.b1, 29, 33, sh.H + 6, sh.H + 11, wd[0]);                                                          // 山牆的通風口
     // 門前的木階
-    box(K, sh.a1, sh.a1 + 3, dU - 5, dU + 5, 0, zF - 2, OLDW); box(K, sh.a1 + 3, sh.a1 + 6, dU - 5, dU + 5, 0, 3, OLDW);
-    sack(K, sh.a1 + 3, 26, 0); tuft(K, sh.a1 + 2, 10, 4); tuft(K, 16, sh.b1 + 2, 4); tuft(K, 46, sh.b1 + 2, 3);
+    if (!bk) { box(K, sh.a1, sh.a1 + 3, dU - 5, dU + 5, 0, zF - 2, OLDW); box(K, sh.a1 + 3, sh.a1 + 6, dU - 5, dU + 5, 0, 3, OLDW); sack(K, sh.a1 + 3, 26, 0); }
+    tuft(K, sh.a1 + 2, 10, 4); tuft(K, 16, sh.b1 + 2, 4); tuft(K, 46, sh.b1 + 2, 3);
     if (K.snow) snowCap(K.body, K.snow * 0.4, sd, 1, 0, AY + 8);
-    K.door = rel(K, sh.a1 + 6, dU, 0);
+    K.door = rel(K, bk ? sh.a0 - 6 : sh.a1 + 6, dU, 0);
     const R = shellRoof(K, sh);
     if (!K.snow) plane(K, R.mid + 7, R.mid + 17, 30, 44, R.zr + R.k * R.mid, -R.k, 0, (a, b) => (Math.floor(a - R.mid) % 5 === 4 ? WOOD[K.tA].d : WOOD[K.tA].l));   // 補過的木瓦
   }
@@ -8446,7 +9007,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
   // ════════════════════════════ 井 ════════════════════════════
   function well(K) {
     const c = 16, sd = K.seed, stg = K.stage;
-    if (stg === 0) { stakes(K); return; }
+    if (stg === 0) { stakes(K); K.door = rel(K, K.back ? 2 : 30, c, 0); return; }
     K.t = K.bk;
     plane(K, 0, 32, 0, 32, 0, 0, 0, (a, b, px, py) => {
       const d = Math.hypot(a - c, b - c); if (d > 13.5) return 0;
@@ -8479,7 +9040,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
       if (stg === 4) gableRoof(K, { a0: 9, a1: 23, b0: 2, b1: 30, z: PZ - 1, rise: 7, axis: 'b', over: 1, mat: 'tile', seed: sd + 40 });
     }
     shade(K, [[8, 8, 0], [24, 8, 0], [8, 24, 0], [24, 24, 0], [8, 8, 8], [24, 8, 8], [8, 24, 8], [24, 24, 8]]);
-    K.door = rel(K, 30, c, 0);
+    K.door = rel(K, K.back ? 2 : 30, c, 0);
   }
 
   // ════════════════════════════ 公灶 ════════════════════════════
@@ -8487,30 +9048,38 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
   function kitchen(K) {
     const sh = { a0: 5, a1: 59, b0: 5, b1: 59, H: 38, rise: 14, hip: true, mat: 'tile', over: 3, axis: 'b' };   // 柱子高，從開放的兩側看得到屋簷下的鍋
     if (construct(K, sh)) return;
-    const sd = K.seed, H = sh.H, pv = paveTex(sd + 2), lit = K.lit;
+    const sd = K.seed, H = sh.H, pv = paveTex(sd + 2), lit = K.lit, bk = K.back;
+    // 背面視角：灶、煙道、水桶與柴堆前後對調（灶仍在靠門的那一半），桌椅留在朝鏡頭的這一半；門口那一邊多一級石階與門燈柱
+    const M = a => (bk ? 64 - a : a), MB = (a0, a1) => (bk ? [64 - a1, 64 - a0] : [a0, a1]);
     K.t = K.body;
+    if (bk) {
+      box(K, -2, 3, K.doorU - 8, K.doorU + 8, 0, 1, STON);
+      if (!K.unf) { post(K, -1, 62, 0, 14, 2, WOOD[1]); stampAt(K, -1, 62, 14, ['..i..', '.iii.', 'iyyyi', 'iywyi', 'iyyyi', '.iii.'], { i: ir[0], y: lit ? fi[3] : WA[1], w: lit ? fi[4] : WA[3] }); if (lit) { const q = rel(K, -1, 62, 17); K.lights.push({ x: q.x, y: q.y, r: 18 }); } }
+    }
     box(K, 3, 61, 3, 61, 0, 2, STON, (f, u, v, m) => (f === 'T' ? pv(u, v) : ((Math.floor(u) + 256) % 7 === 0 ? m.d : m.b)));
     post(K, 7, 7, 2, H, 3, WOOD[0]);
     beam(K, [7, 7, H - 1], [57, 7, H - 1], WOOD[0], 2); beam(K, [7, 7, H - 1], [7, 57, H - 1], WOOD[0], 2);
     post(K, 57, 7, 2, H, 3, WOOD[K.tA]); post(K, 7, 57, 2, H, 3, WOOD[K.tB]);
     if (!K.unf) {
       // 水桶、水缸、柴堆（後側，屋頂淡出才看得到全部）
-      barrel(K, 13, 48, 2); bucket(K, 20, 52, 2, true);
-      woodStack(K, 'B', 60, 10, 30, 2, 8, 6);
+      barrel(K, M(13), 48, 2); bucket(K, M(20), 52, 2, true);
+      { const r = MB(10, 30); woodStack(K, 'B', 60, r[0], r[1], 2, 8, 6); }
       // 桌與長凳
       box(K, 40, 56, 9, 21, 8, 10, WOOD); post(K, 55, 10, 2, 8, 1, WOOD[0]); post(K, 55, 20, 2, 8, 1, WOOD[0]); post(K, 41, 20, 2, 8, 1, WOOD[0]);
       stampAt(K, 46, 13, 10, ['bcb', '.b.'], { b: th[3], c: th[2] }); stampAt(K, 51, 17, 10, ['bcb', '.b.'], { b: pl[3], c: fi[2] });
       box(K, 42, 54, 23, 26, 4, 5.5, WOOD);
       // 煙道
-      box(K, 31, 38, 41, 49, 2, H + 8, STON, (f, u, v, m) => stoneTex(m, sd + 4, { rowH: 3, bw: 5 })(u, v));
+      const fl0 = MB(31, 38), sv = MB(38, 58);
+      if (!bk) box(K, fl0[0], fl0[1], 41, 49, 2, H + 8, STON, (f, u, v, m) => stoneTex(m, sd + 4, { rowH: 3, bw: 5 })(u, v));
       // 灶：朝門的一面是灶口
       const sA = stoneTex(STON[K.tA], sd + 3, { rowH: 3, bw: 6 }), sB = stoneTex(STON[K.tB], sd + 3, { rowH: 3, bw: 6 });
-      box(K, 38, 58, 34, 56, 2, 12, STON, (f, u, v, m) => {
+      box(K, sv[0], sv[1], 34, 56, 2, 12, STON, (f, u, v, m) => {
         if (f === 'A') { const e = Math.abs(u - 45); if (e < 4.5 && v >= 3 && v < 10 - (e > 2.5 ? (e - 2.5) * 1.5 : 0)) return lit ? (v < 6 ? fi[4] : fi[3]) : (v < 5 ? fi[1] : wd[0]); return sA(u, v); }
         return f === 'B' ? sB(u, v) : m.b;
       });
+      if (bk) box(K, fl0[0], fl0[1], 41, 49, 2, H + 8, STON, (f, u, v, m) => stoneTex(m, sd + 4, { rowH: 3, bw: 5 })(u, v));      // 對調後煙道在灶的前面
       // 大鍋
-      const p = pt(K, 48, 45, 12);
+      const p = pt(K, M(48), 45, 12);
       G.ellipse(K.t, p[0], p[1] - 2, 8.5, 4.6, ir[0]); G.ellipse(K.t, p[0], p[1] - 5, 8.5, 4.2, ir[1]); G.ellipse(K.t, p[0], p[1] - 5, 7, 3.2, th[2]);
       G.px(K.t, p[0] - 3, p[1] - 5, fi[2]); G.px(K.t, p[0] + 2, p[1] - 4, gr[3]); G.px(K.t, p[0] + 1, p[1] - 6, pl[3]); G.px(K.t, p[0] - 1, p[1] - 3, fi[2]);
       G.line(K.t, p[0] + 3, p[1] - 6, p[0] + 9, p[1] - 12, wd[3]);                                                    // 長柄杓
@@ -8518,7 +9087,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
       K.t = K.fr;
       for (let i = 0; i < 5; i++) { const x = p[0] + Math.round(Math.sin(i * 1.3 + K.frame * 1.57) * 3), y = p[1] - 9 - i * 2 - K.frame; G.px(K.t, x, y, pl[3]); if (i & 1) G.px(K.t, x + 1, y, pl[2]); }
       K.t = K.body;
-      if (lit) { const q = rel(K, 58, 45, 7); K.lights.push({ x: q.x, y: q.y, r: 24 }); }
+      if (lit) { const q = rel(K, sv[1], 45, 7); K.lights.push({ x: q.x, y: q.y, r: 24 }); }
     }
     // 前側的樑、斜撐與柱；樑下掛著香草
     beam(K, [57, 7, H - 1], [57, 57, H - 1], WOOD[K.tA], 2); beam(K, [7, 57, H - 1], [57, 57, H - 1], WOOD[K.tB], 2);
@@ -8527,42 +9096,53 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     if (!K.unf) for (let i = 0; i < 4; i++) { const p = pt(K, 57, 16 + i * 5, H - 2), g = i & 1 ? [gr[2], gr[3]] : [th[1], th[2]]; G.vline(K.t, p[0], p[1], 3, cl[1]); G.rect(K.t, p[0] - 1, p[1] + 3, 2, 4, g[0]); G.px(K.t, p[0] - 1, p[1] + 3, g[1]); }
     post(K, 57, 57, 2, H, 3, WOOD[1]);
     shade(K, [[5, 5, 0], [59, 5, 0], [5, 59, 0], [59, 59, 0], [3, 3, H], [61, 3, H], [3, 61, H], [61, 61, H], [32, 32, H + sh.rise]]);
-    K.door = rel(K, 61, K.doorU, 0);
+    K.door = rel(K, bk ? 3 : 61, K.doorU, 0);
     if (K.unf) leftovers(K, sh);
     const R = shellRoof(K, sh);
-    if (!K.unf) chimney(K, 31, 41, 7, H + sh.rise + 7, R.zAt, STON);
+    if (!K.unf) chimney(K, bk ? 26 : 31, 41, 7, H + sh.rise + 7, R.zAt, STON);
   }
 
   // ════════════════════════════ 倉庫 ════════════════════════════
   // 3 × 2 的長屋。rot 0：門在短邊的山牆；rot 1：門在長邊中間。門外堆著貨。
   function warehouse(K) {
-    const sd = K.seed, long = K.la > K.lb, dU = K.doorU;
+    const sd = K.seed, long = K.la > K.lb, dU = K.doorU, bk = K.back;
     const sh = { a0: 2, a1: K.la - 9, b0: 2, b1: K.lb - 2, H: 27, rise: 22, axis: long ? 'a' : 'b', mat: 'tile', over: 3 };
+    setBack(K, sh);
     if (construct(K, sh)) return;
+    if (bk) {
+      // 背面視角：雙開門與門廊在屋後，貨堆在門廊旁邊
+      K.t = K.body;
+      if (!K.unf) { crate(K, sh.a0 - 8, K.lb - 17, 7, 6, 0); crate(K, sh.a0 - 8, K.lb - 26, 7, 6, 0, OLDW); crate(K, sh.a0 - 7.5, K.lb - 22, 6, 5, 6); barrel(K, sh.a0 - 4, dU - 16, 0); }
+      backPorch(K, sh.a0, dU, { hw: 12, eave: 20, rise: 10, len: 9 });
+    }
     interior(K, sh, { inner: { mat: 'plank', rails: [] } });
+    if (bk) innerDoor(K, sh, dU, 18, 20, { double: true, col: 'green' });
     K.t = K.body;
     if (!K.unf) {
       for (let i = 0; i < (long ? 4 : 2); i++) for (let j = 0; j < (long ? 2 : 4); j++) { crate(K, 8 + i * 16, 8 + j * 16, 9, 7, 0, (i + j) & 1 ? OLDW : WOOD); if ((i * 3 + j) % 3 === 0) crate(K, 9 + i * 16, 9 + j * 16, 7, 5, 7); }
       barrel(K, sh.a1 - 14, sh.b0 + 10, 0); sack(K, sh.a1 - 20, sh.b1 - 10, 0); sack(K, sh.a1 - 26, sh.b1 - 8, 0, true);
     }
-    const pA = long ? [sh.b0, dU - 12, dU + 10, sh.b1 - 2] : [sh.b0, 20, dU - 12, dU + 10, 74, sh.b1 - 2];
+    const pA = bk ? (long ? [sh.b0, 21, 41, sh.b1 - 2] : [sh.b0, 22, 46, 70, sh.b1 - 2]) : long ? [sh.b0, dU - 12, dU + 10, sh.b1 - 2] : [sh.b0, 20, dU - 12, dU + 10, 74, sh.b1 - 2];
     const pB = long ? [sh.a0, 22, 43, 64, sh.a1 - 2] : [sh.a0, 26, sh.a1 - 2];
     frontWalls(K, sh, { mat: 'plank', base: 7, posts: pA, rails: long ? [sh.H - 1] : [] }, { mat: 'plank', base: 7, posts: pB, rails: long ? [] : [sh.H - 1] });
-    door(K, 'A', sh.a1, dU, 18, 20, 1, { double: true, col: 'green' });
+    if (!bk) door(K, 'A', sh.a1, dU, 18, 20, 1, { double: true, col: 'green' });
     if (long) {
-      // 山牆上的吊樑與滑輪
+      // 山牆上的吊樑與滑輪（背面視角：後山牆只有閣樓的小窗與兩扇高窗）
       K.t = K.body;
       const mb = (sh.b0 + sh.b1) / 2;
       win(K, 'A', sh.a1, mb, sh.H + 7, 6, 6, { sill: false, dark: true });
-      beam(K, [sh.a1, mb, sh.H + 13], [sh.a1 + 6, mb, sh.H + 13], TIMB[1], 2);
-      K.t = K.fr; const p = pt(K, sh.a1 + 5, mb, sh.H + 12); G.vline(K.t, p[0], p[1], 6, cl[1]); G.rect(K.t, p[0] - 1, p[1] + 6, 3, 2, ir[1]); K.t = K.body;
+      if (!bk) {
+        beam(K, [sh.a1, mb, sh.H + 13], [sh.a1 + 6, mb, sh.H + 13], TIMB[1], 2);
+        K.t = K.fr; const p = pt(K, sh.a1 + 5, mb, sh.H + 12); G.vline(K.t, p[0], p[1], 6, cl[1]); G.rect(K.t, p[0] - 1, p[1] + 6, 3, 2, ir[1]); K.t = K.body;
+      } else for (const u of [12, 31, 51]) win(K, 'A', sh.a1, u, 16, 6, 5, { sill: false, r: 8 });
       for (const u of [12, 33, 54, 75]) win(K, 'B', sh.b1, u, 16, 6, 5, { sill: false, r: 8 });
     } else {
-      for (const u of [11, 83]) win(K, 'A', sh.a1, u, 16, 6, 5, { sill: false, r: 8 });
+      for (const u of bk ? [11, 34, 58, 83] : [11, 83]) win(K, 'A', sh.a1, u, 16, 6, 5, { sill: false, r: 8 });
       win(K, 'B', sh.b1, 14, 20, 6, 4, { sill: false, r: 8 }); win(K, 'B', sh.b1, 40, 20, 6, 4, { sill: false, r: 8 });
       win(K, 'B', sh.b1, (sh.a0 + sh.a1) / 2, sh.H + 8, 5, 5, { sill: false, dark: true });
     }
-    if (!K.unf) {
+    if (!K.unf && bk) { if (K.snow) snowCap(K.body, K.snow * 0.4, sd, 1, 0, 0, BW, AY - 2); }
+    else if (!K.unf) {
       // 門外的貨：木箱、木桶、麻袋
       K.t = K.body;
       const a = sh.a1 + 1;
@@ -8577,26 +9157,12 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
   // ════════════════════════════ 採集棚 ════════════════════════════
   // 茅草小屋，門前是曬架：掛著野果串、香草與菇，地上擺籃子。
   function forager(K) {
-    const sd = K.seed, dU = K.doorU;
+    const sd = K.seed, dU = K.doorU, bk = K.back, winter = K.season === 3;
     const sh = { a0: 3, a1: 42, b0: 3, b1: 61, H: 18, rise: 20, axis: 'b', mat: 'thatch', over: 3 };
+    setBack(K, sh);
     if (construct(K, sh)) return;
-    interior(K, sh, { floor: dirtTex(sd + 3), inner: { mat: 'plank', old: true, rails: [] } });
-    K.t = K.body;
-    if (!K.unf) { basket(K, 12, 14, 0, Pal.berry[1]); basket(K, 14, 26, 0, gr[3]); basket(K, 26, 12, 0, th[1]); sack(K, 12, 44, 0); crate(K, 22, 38, 8, 6, 0, OLDW); }
-    frontWalls(K, sh, { mat: 'plank', old: true, base: 2, posts: [sh.b0, dU - 7, dU + 5, sh.b1 - 2], rails: [] },
-      { mat: 'plank', old: true, base: 2, posts: [sh.a0, 21, sh.a1 - 2], rails: [sh.H - 1] });
-    door(K, 'A', sh.a1, dU, 9, 13, 1, { open: true, glow: true });                   // 門敞著：夜裡看得到屋內的燈
-    win(K, 'A', sh.a1, 18, 8, 6, 5, { sill: false, r: 9 });
-    win(K, 'B', sh.b1, 22, sh.H + 5, 4, 5, { sill: false, dark: true });
-    if (!K.unf) {
-      const winter = K.season === 3;
-      // 門邊掛著的籃子
-      K.t = K.body;
-      { const p = pt(K, sh.a1 + 1, dU - 10, 12); G.px(K.t, p[0], p[1] - 5, wd[1]); stamp(K.t, p[0], p[1], ['.c.c.', 'cdcdb', '.cdb.'], { d: th[3], c: th[2], b: th[1] }); }
-      basket(K, 57, 42, 0, winter ? th[1] : Pal.berry[1]); basket(K, 59, 55, 0, winter ? th[1] : gr[3]); basket(K, 49, 59, 0, pl[2]);
-      { const p = pt(K, 57, 42, 5); if (!winter) { G.px(K.t, p[0] - 1, p[1], Pal.berry[2]); G.px(K.t, p[0] + 1, p[1], Pal.berry[2]); G.px(K.t, p[0], p[1] - 1, Pal.berry[1]); } }
-      // 曬架
-      const ra = 56, rb0 = 5, rb1 = 35;
+    // 曬架：沿 b 軸的兩根橫木，掛著野果串、香草與菇
+    const rack = (ra, rb0, rb1) => {
       post(K, ra, rb0, 0, 17, 2, WOOD[1]);
       beam(K, [ra, rb0, 16], [ra, rb1, 16], WOOD[1], 2); beam(K, [ra, rb0, 9], [ra, rb1, 9], WOOD[0], 1);
       for (let i = 0; i < 7; i++) {
@@ -8608,6 +9174,46 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
         else stamp(K.t, p[0], p[1] + 5, ['ccc', '.s.', 'ccc', '.s.'], { c: pl[2], s: cl[1] });
       }
       post(K, ra, rb1, 0, 17, 2, WOOD[1]);
+    };
+    const berryBasket = (a, b) => { basket(K, a, b, 0, winter ? th[1] : Pal.berry[1]); const p = pt(K, a, b, 5); if (!winter) { G.px(K.t, p[0] - 1, p[1], Pal.berry[2]); G.px(K.t, p[0] + 1, p[1], Pal.berry[2]); G.px(K.t, p[0], p[1] - 1, Pal.berry[1]); } };
+    if (bk) {
+      // 背面視角：曬架與籃子在屋後的院子裡，從屋頂上方與左後方露出來；門廊在院子和小屋之間
+      K.t = K.bk;
+      plane(K, 2 - K.sa, sh.a0, 2, K.lb - 2, 0, 0, 0, (a, b, px, py) => {
+        const e = Math.min(a - 2 + K.sa, b - 2, K.lb - 2 - b);
+        if (G.bayer(px, py) >= (e < 2 ? 5 : e < 4 ? 10 : 14)) return 0;
+        const k = hash(a | 0, b | 0, sd + 17);
+        return K.snow ? (k < 0.25 ? SNOW[1] : SNOW[2]) : k < 0.1 ? ea[2] : k > 0.94 ? ea[4] : ea[3];
+      });
+      K.t = K.body;
+      if (!K.unf) { rack(-11, 5, 35); berryBasket(-14, 56); basket(K, -8, 61, 0, winter ? th[1] : gr[3]); basket(K, -13, 46, 0, pl[2]); }
+      else { post(K, -11, 5, 0, 17, 2, SCAF); beam(K, [-11, 5, 16], [-11, 35, 16], SCAF, 2); post(K, -11, 35, 0, 17, 2, SCAF); logPile(K, -14, 44, 12, 'a', 3, 1, 2); }
+      backPorch(K, sh.a0, dU, { mat: 'thatch', hw: 7, len: 8, eave: 13, rise: 8 });
+    }
+    interior(K, sh, { floor: dirtTex(sd + 3), inner: { mat: 'plank', old: true, rails: [] } });
+    if (bk) { K.t = K.body; door(K, 'A', sh.a0 + 2.01, dU, 9, 13, 1, { open: true, noSet: true }); }
+    K.t = K.body;
+    if (!K.unf) { basket(K, 12, 14, 0, Pal.berry[1]); basket(K, 14, 26, 0, gr[3]); basket(K, 26, 12, 0, th[1]); sack(K, 12, 44, 0); crate(K, 22, 38, 8, 6, 0, OLDW); }
+    frontWalls(K, sh, { mat: 'plank', old: true, base: 2, posts: bk ? [sh.b0, 30, sh.b1 - 2] : [sh.b0, dU - 7, dU + 5, sh.b1 - 2], rails: [] },
+      { mat: 'plank', old: true, base: 2, posts: [sh.a0, 21, sh.a1 - 2], rails: [sh.H - 1] });
+    if (!bk) door(K, 'A', sh.a1, dU, 9, 13, 1, { open: true, glow: true });          // 門敞著：夜裡看得到屋內的燈
+    else win(K, 'A', sh.a1, 44, 8, 6, 5, { sill: false, r: 9 });                     // 背面視角：後牆兩扇小窗
+    win(K, 'A', sh.a1, 18, 8, 6, 5, { sill: false, r: 9 });
+    win(K, 'B', sh.b1, 22, sh.H + 5, 4, 5, { sill: false, dark: true });
+    if (bk) {
+      K.t = K.body;
+      if (!K.unf) {
+        // 後牆上掛著兩個空籃
+        for (const u of [28, 34]) { const p = pt(K, sh.a1 + 1, u, 12); G.px(K.t, p[0], p[1] - 5, wd[1]); stamp(K.t, p[0], p[1], ['.c.c.', 'cdcdb', '.cdb.'], { d: th[3], c: th[2], b: th[1] }); }
+        if (K.snow) snowCap(K.body, K.snow * 0.4, sd, 1, 0, 0, BW, AY + 14);
+      } else leftovers(K, sh);
+    } else if (!K.unf) {
+      // 門邊掛著的籃子
+      K.t = K.body;
+      { const p = pt(K, sh.a1 + 1, dU - 10, 12); G.px(K.t, p[0], p[1] - 5, wd[1]); stamp(K.t, p[0], p[1], ['.c.c.', 'cdcdb', '.cdb.'], { d: th[3], c: th[2], b: th[1] }); }
+      berryBasket(57, 42); basket(K, 59, 55, 0, winter ? th[1] : gr[3]); basket(K, 49, 59, 0, pl[2]);
+      // 曬架
+      rack(56, 5, 35);
       if (K.snow) snowCap(K.body, K.snow * 0.4, sd, 1, 0, AY + 6);
     } else {
       // 屋面階段：曬架只立了柱子與橫木，前院還堆著剩下的料
@@ -8622,46 +9228,63 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
   // ════════════════════════════ 伐木場 ════════════════════════════
   // 後半是茅草棚（堆木板、掛工具），前半的場地有鋸木架與原木堆。
   function lumber(K) {
-    const sd = K.seed;
+    const sd = K.seed, bk = K.back;
     const sh = { a0: 3, a1: 36, b0: 3, b1: 61, H: 20, rise: 11, axis: 'b', mat: 'thatch', over: 3 };
-    if (construct(K, sh)) { K.door = rel(K, 62, K.doorU, 0); return; }                 // 沒有門：入口算在前院的邊上
+    const g0 = -setBack(K, sh), ya = bk ? -60 : 0, dA = bk ? g0 + 2 : 62;               // g0：佔地在門向座標裡的起點；ya：場地上的東西搬到屋後的位移
+    if (construct(K, sh)) { K.door = rel(K, bk ? 2 - K.sa : 62, K.doorU, 0); return; }                 // 沒有門：入口算在場地的邊上
     const H = sh.H;
-    // 場地：踩實的土與鋸木屑
+    // 場地：踩實的土與鋸木屑（背面視角：場地在棚子後面）
     K.t = K.bk;
-    plane(K, 1, 63, 1, 63, 0, 0, 0, (a, b, px, py) => {
-      const e = Math.min(a - 1, 63 - a, b - 1, 63 - b);
+    plane(K, g0 + 1, g0 + 63, 1, 63, 0, 0, 0, (a, b, px, py) => {
+      const e = Math.min(a - g0 - 1, g0 + 63 - a, b - 1, 63 - b);
       if (G.bayer(px, py) >= (e < 2 ? 6 : e < 4 ? 11 : 16)) return 0;
-      if (K.snow) return a < 38 ? ea[3] : hash(a | 0, b | 0, sd) < 0.25 ? SNOW[1] : SNOW[2];
+      const shed = a >= sh.a0 - 2 && a < sh.a1 + 2, dust = bk ? a < -4 : a > 40;
+      if (K.snow) return shed ? ea[3] : hash(a | 0, b | 0, sd) < 0.25 ? SNOW[1] : SNOW[2];
       const k = hash(a | 0, b | 0, sd);
-      return a > 40 && b < 36 && k < 0.3 ? th[3] : k < 0.1 ? ea[2] : k > 0.93 ? th[2] : ea[3];
+      return dust && b < 36 && k < 0.3 ? th[3] : k < 0.1 ? ea[2] : k > 0.93 ? th[2] : ea[3];
     });
     K.t = K.body;
-    // 棚：後牆與遠端封板，前面與左側開放
+    // 場地上的東西：鋸木架、原木堆、劈柴的樹樁
+    const yardStuff = () => {
+      // 鋸木架：兩個叉架上橫著一根原木，鋸子卡在木頭裡
+      for (const b of [10, 30]) { beam(K, [45 + ya, b, 0], [55 + ya, b, 11], WOOD[1], 2); beam(K, [55 + ya, b, 0], [45 + ya, b, 11], WOOD[0], 2); }
+      logAt(K, 50 + ya, 5, 9, 30, 'b', 3);
+      { const p = pt(K, 50 + ya, 22, 10); G.rect(K.t, p[0], p[1] - 12, 1, 12, ir[3]); G.rect(K.t, p[0] + 1, p[1] - 12, 1, 12, ir[1]); G.rect(K.t, p[0] - 2, p[1] - 14, 5, 2, wd[3]); G.rect(K.t, p[0] - 2, p[1] - 14, 5, 1, wd[4]); }
+      // 原木堆與劈柴的樹樁
+      logPile(K, 41 + ya, 39, 20, 'a', 4, 3, 3);
+      { const p = pt(K, 44 + ya, 36, 0); stamp(K.t, p[0], p[1], ['....ii', '...wii', '.eeee.', 'eeffee', 'cddddb'], { e: wd[4], f: wd[3], d: Pal.trunk[2], c: Pal.trunk[3], b: Pal.trunk[1], i: ir[2], w: wd[3] }); }
+    };
+    if (bk && !K.unf) { yardStuff(); if (K.snow) snowCap(K.body, K.snow * 0.45, sd, K.snow); }
+    if (bk && K.unf) logPile(K, 44 + ya, 40, 14, 'a', 3, 1, 2);
+    // 棚：後牆與遠端封板，前面與左側開放（背面視角：封板的後牆朝鏡頭，左側仍然開放）
     const pT = plankTex(OLDW[K.tA], sd + 4, 4), pT2 = plankTex(OLDW[K.tB], sd + 5, 4);
-    face(K, 'A', sh.a0 + 2, sh.b0, sh.b1, 0, H, (u, z) => (Math.floor(z) === H - 1 || Math.floor(z) === 9 ? OLDW[K.tA].d : pT(u, z)));
+    if (!bk) face(K, 'A', sh.a0 + 2, sh.b0, sh.b1, 0, H, (u, z) => (Math.floor(z) === H - 1 || Math.floor(z) === 9 ? OLDW[K.tA].d : pT(u, z)));
     face(K, 'B', sh.b0 + 2, sh.a0, sh.a1, 0, H + sh.rise + 1, (u, z) => (z >= H + sh.rise - sh.rise / ((sh.a1 - sh.a0) / 2) * Math.abs(u - (sh.a0 + sh.a1) / 2) ? 0 : pT2(u, z)));
     if (!K.unf) {
       // 牆上的工具、棚裡的木板堆
-      { const p = pt(K, sh.a0 + 2, 50, 15); stamp(K.t, p[0], p[1], ['iiiiii', 'w....w', 'wwwwww'], { i: ir[3], w: wd[3] }); const q = pt(K, sh.a0 + 2, 40, 16); stamp(K.t, q[0], q[1], ['.ii', 'wii', 'w..', 'w..', 'w..'], { i: ir[2], w: wd[3] }); }
+      if (!bk) { const p = pt(K, sh.a0 + 2, 50, 15); stamp(K.t, p[0], p[1], ['iiiiii', 'w....w', 'wwwwww'], { i: ir[3], w: wd[3] }); const q = pt(K, sh.a0 + 2, 40, 16); stamp(K.t, q[0], q[1], ['.ii', 'wii', 'w..', 'w..', 'w..'], { i: ir[2], w: wd[3] }); }
       box(K, 8, 30, 8, 42, 0, 7, WOOD, (f, u, v, m) => (f === 'T' ? ((Math.floor(u) + 256) % 5 === 0 ? m.d : m.b) : (Math.floor(v) % 2 === 0 ? m.d : m.b)));
       box(K, 10, 24, 46, 56, 0, 4, WOOD, (f, u, v, m) => (f === 'T' ? ((Math.floor(u) + 256) % 5 === 0 ? m.d : m.b) : (Math.floor(v) % 2 === 0 ? m.d : m.b)));
+    }
+    if (bk) {
+      // 朝鏡頭的後牆：木板封到簷下，牆外靠著幾片木板、掛著鋸子
+      face(K, 'A', sh.a1 - 1, sh.b0, sh.b1, 0, H, (u, z) => (K.unf && hash(Math.floor(u / 8), Math.floor(z / 7), sd + 9) < 0.45 ? 0 : Math.floor(z) === H - 1 || Math.floor(z) === 9 ? OLDW[K.tA].d : pT(u, z)));
+      if (!K.unf) {
+        const p = pt(K, sh.a1, 20, 15); stamp(K.t, p[0], p[1], ['iiiiii', 'w....w', 'wwwwww'], { i: ir[3], w: wd[3] });
+        for (const u of [40, 44, 48]) beam(K, [sh.a1 + 3, u, 0], [sh.a1, u + 1, 14], WOOD[K.tA], 2);
+      }
     }
     post(K, sh.a1 - 1, sh.b0 + 1, 0, H, 3, WOOD[K.tA]); post(K, sh.a1 - 1, 32, 0, H, 3, WOOD[K.tA]); post(K, sh.a0 + 1, sh.b1 - 1, 0, H, 3, WOOD[K.tB]);
     beam(K, [sh.a1 - 1, sh.b0, H - 1], [sh.a1 - 1, sh.b1, H - 1], WOOD[K.tA], 2); beam(K, [sh.a0, sh.b1 - 1, H - 1], [sh.a1, sh.b1 - 1, H - 1], WOOD[K.tB], 2);
     beam(K, [sh.a0 + 1, sh.b1 - 1, H - 1], [(sh.a0 + sh.a1) / 2, sh.b1 - 1, H + sh.rise - 1], WOOD[K.tB], 1); beam(K, [(sh.a0 + sh.a1) / 2, sh.b1 - 1, H + sh.rise - 1], [sh.a1 - 1, sh.b1 - 1, H - 1], WOOD[K.tB], 1);
     post(K, sh.a1 - 1, sh.b1 - 1, 0, H, 3, WOOD[1]);
     shade(K, [[sh.a0, sh.b0, 0], [sh.a1, sh.b0, 0], [sh.a0, sh.b1, 0], [sh.a1, sh.b1, 0], [sh.a0, sh.b0, H], [sh.a1, sh.b0, H], [sh.a0, sh.b1, H], [sh.a1, sh.b1, H]]);
-    if (!K.unf) {
-      // 鋸木架：兩個叉架上橫著一根原木，鋸子卡在木頭裡
-      for (const b of [10, 30]) { beam(K, [45, b, 0], [55, b, 11], WOOD[1], 2); beam(K, [55, b, 0], [45, b, 11], WOOD[0], 2); }
-      logAt(K, 50, 5, 9, 30, 'b', 3);
-      { const p = pt(K, 50, 22, 10); G.rect(K.t, p[0], p[1] - 12, 1, 12, ir[3]); G.rect(K.t, p[0] + 1, p[1] - 12, 1, 12, ir[1]); G.rect(K.t, p[0] - 2, p[1] - 14, 5, 2, wd[3]); G.rect(K.t, p[0] - 2, p[1] - 14, 5, 1, wd[4]); }
-      // 原木堆與劈柴的樹樁
-      logPile(K, 41, 39, 20, 'a', 4, 3, 3);
-      { const p = pt(K, 44, 36, 0); stamp(K.t, p[0], p[1], ['....ii', '...wii', '.eeee.', 'eeffee', 'cddddb'], { e: wd[4], f: wd[3], d: Pal.trunk[2], c: Pal.trunk[3], b: Pal.trunk[1], i: ir[2], w: wd[3] }); }
+    if (bk) { if (K.unf) leftovers(K, sh); }
+    else if (!K.unf) {
+      yardStuff();
       if (K.snow) snowCap(K.body, K.snow * 0.45, sd, K.snow, AX - 30, AY + 10);
     } else leftovers(K, sh);
-    K.door = rel(K, 62, K.doorU, 0);
+    K.door = rel(K, dA, K.doorU, 0);
     shellRoof(K, sh);
   }
 
@@ -8669,7 +9292,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
   // 水輪：輪面平行於 ls 那一面牆（門向方向 0–3），掛在牆外的水上。後面兩側只從屋角露出半個。
   function wheel(K, ls, R, frame, ruin) {
     const f = (ls === 0 || ls === 2) ? 'A' : 'B', span = f === 'A' ? K.lb : K.la;
-    const c0 = ls === 0 ? K.la + 1 : ls === 1 ? K.lb + 1 : -8, cu = ls >= 2 ? span - 9 : ls === 0 ? 20 : span / 2 - 2, cz = R - 3;
+    const c0 = ls === 0 ? K.la + 1 - K.sa : ls === 1 ? K.lb + 1 : ls === 2 ? -8 - K.sa : -8, cu = ls === 3 ? span - 9 - K.sa : ls >= 2 ? span - 9 : ls === 0 ? 20 : span / 2 - 2, cz = R - 3;
     const M = ruin ? OLDW : WOOD, m = M[ruin ? 0 : tone(K, f)], md = M[0], ph = frame * Math.PI / 16;
     const ring = (c, front) => face(K, f, c, cu - R - 3, cu + R + 3, -1, cz + R + 3, (u, z) => {
       const du = u - cu, dz = z - cz, r = Math.sqrt(du * du + dz * dz);
@@ -8703,12 +9326,16 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     // 'millruin' 永遠是遺址。'mill' 加 ruin（由遺址修復的工地）：階段 0–2 是搭著鷹架的遺址，階段 3 是修好屋面、鷹架還沒拆；
     // 階段 4 不看 ruin，一律是完工的磨坊（畫面模組直接傳 b.fromRuin 也不會出錯）。
     if (K.key === 'millruin' || (K.ruin && K.stage <= 2)) { millRuin(K, sh, K.key === 'mill'); return; }
-    const repaired = K.ruin && K.stage === 3;
+    const repaired = K.ruin && K.stage === 3, bk = K.back;
+    setBack(K, sh);
     if (repaired) K.unf = false;
     else if (construct(K, sh)) return;
     const dU = K.doorU - 1, H = sh.H, fr = K.stage === 4 ? K.frame : 0;
     if (ls >= 2) { K.t = K.body; wheel(K, ls, 15, fr, false); }
+    if (bk && ls !== 2) backPorch(K, sh.a0, dU, { hw: 9, eave: 19, rise: 9 });         // 背面視角：雙開門與門廊在屋後
+    else if (bk) K.door = rel(K, sh.a0, dU, 0);
     interior(K, sh, { floor: K.unf ? null : paveTex(sd + 3) });
+    if (bk) innerDoor(K, sh, dU, 12, 19, { double: true });
     K.t = K.body;
     if (!K.unf) {
       // 石磨、漏斗、麵粉袋
@@ -8717,11 +9344,13 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
       box(K, 22, 30, 22, 30, 12, 18, WOOD);
       sack(K, 44, 14, 0, true); sack(K, 48, 20, 0, true); sack(K, 12, 46, 0);
     }
-    const wa = { base: 12, posts: [sh.b0, dU - 9, dU + 7, sh.b1 - 2], rails: [12, 19], braces: [] };
+    const wa = { base: 12, posts: bk ? [sh.b0, 27, 36, sh.b1 - 2] : [sh.b0, dU - 9, dU + 7, sh.b1 - 2], rails: [12, 19], braces: [] };
     const wb = { base: 12, posts: [sh.a0, 20, 40, sh.a1 - 2], rails: [12, 19], braces: [] };
     frontWalls(K, sh, wa, wb);
-    door(K, 'A', sh.a1, dU, 12, 19, 2, { double: true });
-    face(K, 'A', sh.a1 + 2, dU - 7, dU + 7, 0, 2, STON[K.tA].l); plane(K, sh.a1, sh.a1 + 2, dU - 7, dU + 7, 2, 0, 0, K.snow ? SNOW[3] : STON[2].b);
+    if (!bk) {
+      door(K, 'A', sh.a1, dU, 12, 19, 2, { double: true });
+      face(K, 'A', sh.a1 + 2, dU - 7, dU + 7, 0, 2, STON[K.tA].l); plane(K, sh.a1, sh.a1 + 2, dU - 7, dU + 7, 2, 0, 0, K.snow ? SNOW[3] : STON[2].b);
+    } else if (ls !== 0) win(K, 'A', sh.a1, 47, 21, 7, 7, {});                          // 背面視角：後牆沒有門，多一扇窗
     if (ls !== 0) win(K, 'A', sh.a1, 17, 21, 7, 7, {}); else win(K, 'A', sh.a1, 20, sh.H - 4, 5, 4, { sill: false });
     if (sh.axis === 'a') win(K, 'A', sh.a1, (sh.b0 + sh.b1) / 2, H + 9, 5, 6, { sill: false, r: 8 });
     if (ls !== 1) { win(K, 'B', sh.b1, 16, 21, 7, 7, {}); win(K, 'B', sh.b1, 42, 21, 7, 7, {}); } else { win(K, 'B', sh.b1, 50, 22, 5, 5, { sill: false }); }
@@ -8730,10 +9359,11 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
       K.t = K.body;
       if (ls < 2) {
         // 輪軸
-        if (ls === 1) box(K, 26, 30, sh.b1, sh.b1 + 2, 11, 14, TIMB); else box(K, sh.a1, K.la + 2, 18, 22, 11, 14, TIMB);
+        if (ls === 1) box(K, 26, 30, sh.b1, sh.b1 + 2, 11, 14, TIMB); else box(K, sh.a1, K.la + 2 - K.sa, 18, 22, 11, 14, TIMB);
         wheel(K, ls, 15, fr, false);
       }
-      if (ls !== 0) { sack(K, sh.a1 + 3, 30, 0, true); sack(K, sh.a1 + 4, 36, 0, true); sack(K, sh.a1 + 3, 33, 4, true); stampAt(K, sh.a1 + 2, 8, 0, MILLSTONE, { l: st[4], m: st[3], d: st[2], k: st[1] }); }
+      if (bk) { if (ls !== 0) { tuft(K, sh.a1 + 1, 30, 4); stampAt(K, sh.a1 + 1, 33, 0, MILLSTONE, { l: st[4], m: st[3], d: st[2], k: st[1] }); } }      // 後牆邊靠著一片舊磨石
+      else if (ls !== 0) { sack(K, sh.a1 + 3, 30, 0, true); sack(K, sh.a1 + 4, 36, 0, true); sack(K, sh.a1 + 3, 33, 4, true); stampAt(K, sh.a1 + 2, 8, 0, MILLSTONE, { l: st[4], m: st[3], d: st[2], k: st[1] }); }
       else { sack(K, sh.a1 + 3, 58, 0, true); }
       if (K.snow) snowCap(K.body, K.snow * 0.35, sd, 1, AX, AY + 6);
     }
@@ -8742,7 +9372,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
   }
   // 遺址：屋頂塌了一大塊、露出椽子，牆頭崩落，門板沒了，牆上爬著藤；水輪還在但缺了幾片葉片。repair：修復中，外面搭了鷹架。
   function millRuin(K, sh, repair) {
-    const ls = sh.ls, sd = K.seed, dU = K.doorU - 1, H = sh.H;
+    const ls = sh.ls, sd = K.seed, dU = K.doorU - 1, H = sh.H, bk = K.back;
     K.unf = false;
     if (ls >= 2) { K.t = K.body; wheel(K, ls, 15, 0, true); }
     interior(K, sh, { floor: (a, b) => (!K.snow && K.season !== 3 && vnoise(a / 5, b / 5, sd + 8) > 0.3 ? Pal.grass[K.season][hash(a | 0, b | 0, sd) < 0.5 ? 1 : 2] : dirtTex(sd + 3, K.snow)(a, b)) });
@@ -8761,21 +9391,23 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     // 斑駁：灰泥剝落露出底下的枝條
     const peel = f => (u, z) => (z > 13 && z < (f === 'A' ? topA(u) : topB(u)) - 2 && vnoise(u / 6, z / 5, sd + (f === 'A' ? 31 : 32)) > 0.42 ? (hash(u | 0, z | 0, sd) < 0.4 ? th[1] : PLAS[tone(K, f)].d) : 0);
     face(K, 'A', sh.a1, sh.b0 + 3, sh.b1 - 3, 13, H, peel('A')); face(K, 'B', sh.b1, sh.a0 + 3, sh.a1 - 3, 13, H, peel('B'));
-    door(K, 'A', sh.a1, dU, 12, 19, 2, { open: true });
-    beam(K, [sh.a1 + 1, dU - 5, 2], [sh.a1 + 1, dU + 3, 15], OLDW[K.tA], 2);                                         // 斜靠在門洞的舊門板
+    if (!bk) {
+      door(K, 'A', sh.a1, dU, 12, 19, 2, { open: true });
+      beam(K, [sh.a1 + 1, dU - 5, 2], [sh.a1 + 1, dU + 3, 15], OLDW[K.tA], 2);                                       // 斜靠在門洞的舊門板
+    } else K.door = rel(K, sh.a0, dU, 0);                                                                             // 背面視角：門洞在屋後
     face(K, 'A', sh.a1, 14, 21, 18, 24, (u, z) => (z > topA(u) ? 0 : wd[0])); face(K, 'B', sh.b1, 13, 20, 18, 24, wd[0]);
     // 藤蔓：避開水輪那一面的中段與門洞
     if (ls === 1) ivy(K, 'B', sh.b1, sh.a1 - 12, sh.a1, 0, H - 4, sd + 20, 0.8); else ivy(K, 'B', sh.b1, sh.a0, sh.a0 + 28, 0, H - 2, sd + 20, 0.85);
     ivy(K, 'A', sh.a1, sh.b1 - 8, sh.b1, 0, 22, sd + 21, 0.65);
-    if (ls < 2) { if (ls === 1) box(K, 26, 30, sh.b1, sh.b1 + 2, 11, 14, OLDW); else box(K, sh.a1, K.la + 2, 18, 22, 11, 14, OLDW); wheel(K, ls, 15, 0, true); }
+    if (ls < 2) { if (ls === 1) box(K, 26, 30, sh.b1, sh.b1 + 2, 11, 14, OLDW); else box(K, sh.a1, K.la + 2 - K.sa, 18, 22, 11, 14, OLDW); wheel(K, ls, 15, 0, true); }
     // 牆腳的碎石與雜草
-    { const p = pt(K, sh.a1 + 3, 10, 0); rock(K.t, p[0], p[1]); rock(K.t, p[0] - 5, p[1] + 2); const q = pt(K, sh.a1 + 3, 24, 0); rock(K.t, q[0], q[1]); }
-    tuft(K, sh.a1 + 3, 34, 4); tuft(K, sh.a1 + 2, 58, 3);
+    { const ra = sh.a1 + (bk ? 1 : 3), p = pt(K, ra, 10, 0); rock(K.t, p[0], p[1]); rock(K.t, p[0] - 5, p[1] + 2); const q = pt(K, ra, 24, 0); rock(K.t, q[0], q[1]); }
+    tuft(K, sh.a1 + (bk ? 1 : 3), 34, 4); tuft(K, sh.a1 + (bk ? 1 : 2), 58, 3);
     if (K.snow) snowCap(K.body, K.snow * 0.4, sd, 1, 0, 0);
     if (repair) {
       scaffold(K, sh, false, H + 2, true);
-      K.t = K.body; logPile(K, sh.a1 + 1, 6, 16, 'b', 2, 1, 2);
-      K.t = K.fr; ladder(K, sh.a1 + 5, 30, sh.a1, 30, H - 2, true);
+      K.t = K.body; if (!bk) logPile(K, sh.a1 + 1, 6, 16, 'b', 2, 1, 2);
+      K.t = K.fr; ladder(K, sh.a1 + (bk ? 2 : 5), 30, sh.a1, 30, H - 2, true);
     }
     // 屋頂：先畫露出來的椽子，再鋪還留著的屋面
     roofLayer(K);
@@ -8799,25 +9431,49 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
   // 山牆朝門、掛麵包招牌；門邊的窗口擺著麵包、撐著藍白條紋的雨遮；側面有外凸的石爐與大煙囪。
   function bakery(K) {
     const sd = K.seed;
-    const sh = { a0: 2, a1: 58, b0: 2, b1: 60, H: 27, rise: 22, axis: 'a', mat: 'tile', over: 3 };
+    const sh = { a0: 2, a1: 58, b0: 2, b1: 60, H: 27, rise: 22, axis: 'a', mat: 'tile', over: 3 }, bk = K.back;
+    setBack(K, sh);
     if (construct(K, sh)) return;
     const dU = K.doorU - 1, H = sh.H, lit = K.lit, mb = (sh.b0 + sh.b1) / 2;
+    const oo = bk ? 26 : 0;                                                            // 背面視角：爐與煙囪挪到靠前牆的那一半，把後牆的門讓出來
+    if (bk) {
+      // 門、門廊與麵包招牌都在屋後：招牌掛在門廊旁的立柱上，從屋子左後方看得到
+      backPorch(K, sh.a0, dU, { hw: 8, lamp: false });
+      if (!K.unf) {
+        K.t = K.body;
+        const sa0 = 2 - K.sa, sb = K.lb - 2;
+        post(K, sa0, sb, 0, 24, 2, WOOD[1]);
+        stampAt(K, sa0, sb, 25, ['..kkkkk..', '.kwwwwwk.', 'kwbbbbbwk', 'kwbcbcbwk', 'kwtttttwk', '.kwwwwwk.', '..kkkkk..'], { k: wd[0], w: wd[1], b: wd[4], c: wd[3], t: th[3] });
+        // 招牌下掛著門燈
+        { const p = pt(K, sa0, sb, 12); stamp(K.t, p[0] + 3, p[1], ['.i.', 'iyi', 'iwi', 'iyi', '.i.'], { i: ir[0], y: lit ? fi[3] : WA[1], w: lit ? fi[4] : WA[3] }); G.px(K.t, p[0] + 1, p[1] - 4, ir[0]); G.px(K.t, p[0] + 2, p[1] - 5, ir[0]); }
+        if (lit) { const q = rel(K, sa0, sb, 14); K.lights.push({ x: q.x + (K.rot ? -3 : 3), y: q.y, r: 18 }); }
+        shade(K, [[sa0 - 1, sb - 1, 0], [sa0 + 1, sb + 1, 0], [sa0 - 1, sb - 1, 24], [sa0 + 1, sb + 1, 24]]);
+      }
+    }
     interior(K, sh);
+    if (bk) innerDoor(K, sh, dU, 10, 20, { col: 'red' });
     K.t = K.body;
     if (!K.unf) {
       // 爐、揉麵桌、擺麵包的架子
-      box(K, 9, 27, 42, 58, 0, 14, STDK, (f, u, v, m) => (f === 'A' && Math.abs(u - 50) < 4 && v > 2 && v < 9 ? (lit || K.warm ? fi[3] : wd[0]) : m.b));
-      box(K, 34, 50, 8, 18, 0, 8, WOOD); stampAt(K, 40, 13, 8, ['.ww.', 'wwww'], { w: pl[3] }); stampAt(K, 46, 12, 8, ['bb', 'cc'], { b: th[3], c: wd[4] });
-      box(K, 6, 10, 8, 30, 0, 12, WOOD, (f, u, v, m) => (f === 'A' && Math.floor(v) % 4 === 2 ? th[3] : m.b));
+      box(K, 9 + oo, 27 + oo, 42, 58, 0, 14, STDK, (f, u, v, m) => (f === 'A' && Math.abs(u - 50) < 4 && v > 2 && v < 9 ? (lit || K.warm ? fi[3] : wd[0]) : m.b));
+      if (bk) { box(K, 12, 28, 8, 18, 0, 8, WOOD); stampAt(K, 18, 13, 8, ['.ww.', 'wwww'], { w: pl[3] }); stampAt(K, 24, 12, 8, ['bb', 'cc'], { b: th[3], c: wd[4] }); }
+      else { box(K, 34, 50, 8, 18, 0, 8, WOOD); stampAt(K, 40, 13, 8, ['.ww.', 'wwww'], { w: pl[3] }); stampAt(K, 46, 12, 8, ['bb', 'cc'], { b: th[3], c: wd[4] }); }
+      box(K, bk ? 50 : 6, bk ? 54 : 10, 8, 30, 0, 12, WOOD, (f, u, v, m) => (f === 'A' && Math.floor(v) % 4 === 2 ? th[3] : m.b));
     }
-    frontWalls(K, sh, { posts: [sh.b0, 8, 32, dU - 8, dU + 6, sh.b1 - 2], rails: [9, H - 1], braces: [] },
-      { posts: [sh.a0, 32, sh.a1 - 2], rails: [13], braces: [[sh.a1 - 2, 13, 42, 5]] });
-    door(K, 'A', sh.a1, dU, 10, 20, 2, { col: 'red' });
-    face(K, 'A', sh.a1 + 2, dU - 6, dU + 6, 0, 2, STON[K.tA].l); plane(K, sh.a1, sh.a1 + 2, dU - 6, dU + 6, 2, 0, 0, K.snow ? SNOW[3] : STON[2].b);
-    win(K, 'A', sh.a1, 20, 16, 18, 9, { sill: false, r: 18 });
-    win(K, 'B', sh.b1, 44, 17, 8, 8, { shutter: 'red' });
+    frontWalls(K, sh, { posts: bk ? [sh.b0, 8, 30, 50, sh.b1 - 2] : [sh.b0, 8, 32, dU - 8, dU + 6, sh.b1 - 2], rails: [9, H - 1], braces: [] },
+      { posts: [sh.a0, bk ? 26 : 32, sh.a1 - 2], rails: [13], braces: bk ? [[sh.a0 + 2, 13, 14, 5]] : [[sh.a1 - 2, 13, 42, 5]] });
+    if (!bk) {
+      door(K, 'A', sh.a1, dU, 10, 20, 2, { col: 'red' });
+      face(K, 'A', sh.a1 + 2, dU - 6, dU + 6, 0, 2, STON[K.tA].l); plane(K, sh.a1, sh.a1 + 2, dU - 6, dU + 6, 2, 0, 0, K.snow ? SNOW[3] : STON[2].b);
+      win(K, 'A', sh.a1, 20, 16, 18, 9, { sill: false, r: 18 });
+    } else {
+      // 後山牆：兩扇紅窗板的窗與閣樓小窗
+      win(K, 'A', sh.a1, 19, 17, 8, 8, { shutter: 'red' }); win(K, 'A', sh.a1, 41, 17, 8, 8, { shutter: 'red' });
+      if (!K.unf) win(K, 'A', sh.a1, mb, H + 9, 5, 5, { sill: false, r: 8 });
+    }
+    win(K, 'B', sh.b1, bk ? 15 : 44, 17, 8, 8, { shutter: 'red' });
     // B 面外凸的石爐：拱形爐口，lit 時透出火光
-    const oa0 = 8, oa1 = 30, ou = 19, oz = 17;
+    const oa0 = 8 + oo, oa1 = 30 + oo, ou = 19 + oo, oz = 17;
     const sA = stoneTex(STON[K.tA], sd + 3, { rowH: 3, bw: 6 }), sB = stoneTex(STON[K.tB], sd + 3, { rowH: 3, bw: 6 });
     box(K, oa0, oa1, sh.b1 - 2, sh.b1 + 3, 0, oz, STON, (f, u, v, m) => {
       if (f === 'T') return K.snow ? SNOW[3] : m.b;
@@ -8829,7 +9485,10 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
       return sB(u, v);
     });
     if (lit && !K.unf) { const q = rel(K, ou, sh.b1 + 3, 7); K.lights.push({ x: q.x, y: q.y, r: 24 }); }
-    if (!K.unf) {
+    if (!K.unf && bk) {
+      K.t = K.body; tuft(K, sh.a1 + 1, 30, 4);
+      if (K.snow) snowCap(K.body, K.snow * 0.4, sd, 1, 0, 0, BW, AY + 6);
+    } else if (!K.unf) {
       // 窗口的檯面與麵包、雨遮、山牆上的招牌
       box(K, sh.a1, sh.a1 + 3, 10, 30, 9, 11, WOOD);
       const bread = { b: th[3], c: wd[4], d: wd[3] };
@@ -8848,7 +9507,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
       if (K.snow) snowCap(K.body, K.snow * 0.4, sd, 1, AX - 10, AY + 6);
     } else leftovers(K, sh);
     const R = shellRoof(K, sh);
-    chimney(K, 12, 47, 10, H + sh.rise + 9, (a, b) => R.zAt(b), STON);
+    chimney(K, 12 + oo, 47, 10, H + sh.rise + 9, (a, b) => R.zAt(b), STON);
   }
 
   // ════════════════════════════ 麥田的稻草人與木牌 ════════════════════════════
@@ -8970,6 +9629,11 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
         R.both = [[0, 0, 3], [2, 0, 2.5], [3, 0, -3], [2, 0, -3]][f];
         R.tool = { k: 'hoe', d: [[-0.35, 1], [0.8, 0.8], [0.75, -1], [0.7, -1]][f], len: [9, 9, 10, 10][f], tail: 2 };
         R.lean = [-1, 0, 2, 1][f]; R.crouch = f >= 2 ? 1 : 0; R.nf = [1.5, 0]; R.ff = [-1.5, 0];
+        break;
+      case 'pick':                                   // 掄鶴嘴鋤（整地）：舉得比鋤頭高，砸下去時蹲得更低
+        R.both = [[-1, 0, 4], [1, 0, 4], [3.5, 0, -3], [3, 0, -2]][f];
+        R.tool = { k: 'pick', d: [[-0.6, 1], [0.3, 1], [0.9, -0.8], [0.9, -0.4]][f], len: 8, tail: 2 };
+        R.lean = [-1, 0, 3, 2][f]; R.crouch = f >= 2 ? 2 : 0; R.nf = [2, 0]; R.ff = [-2, 0];
         break;
       case 'sow': {
         const s = [1, 0, -1, 0][f];
@@ -9411,6 +10075,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
       const px = -dir2[1], py = dir2[0];                                   // 把柄方向轉 90°（本地座標，y 向下）：刃口朝揮下去的方向
       if (kind === 'axe') { spx(tx, ty, IR[2]); spx(tx + px, ty + py, IR[3]); spx(tx + px * 2, ty + py * 2, IR[3]); spx(tx - dir2[0] + px, ty - dir2[1] + py, IR[2]); spx(tx - dir2[0] + px * 2, ty - dir2[1] + py * 2, IR[3]); spx(tx + dir2[0] + px * 1.5, ty + dir2[1] + py * 1.5, IR[2]); }
       else if (kind === 'hoe') { spx(tx, ty, IR[2]); spx(tx + px, ty + py, IR[3]); spx(tx + px * 2, ty + py * 2, IR[2]); spx(tx + px * 3, ty + py * 3, IR[3]); }
+      else if (kind === 'pick') { spx(tx, ty, IR[3]); for (let k = 1; k <= 3; k++) { const c = k === 3 ? 1 : 0; spx(tx + px * k - dir2[0] * c, ty + py * k - dir2[1] * c, k === 3 ? IR[3] : IR[2]); spx(tx - px * k - dir2[0] * c, ty - py * k - dir2[1] * c, k === 3 ? IR[1] : IR[2]); } }
       else if (kind === 'hammer') { spx(tx, ty, IR[2]); spx(tx + px, ty + py, IR[3]); spx(tx - px, ty - py, IR[2]); spx(tx + dir2[0], ty + dir2[1], IR[2]); spx(tx + dir2[0] + px, ty + dir2[1] + py, IR[3]); spx(tx + dir2[0] - px, ty + dir2[1] - py, IR[1]); }
     }
     if (R.tool && toolDir) {
@@ -9718,6 +10383,39 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
   }
   PROP.ghost_ok = () => ghost(Pal.green[4], Pal.water[5]);
   PROP.ghost_bad = () => ghost(F[1], F[4]);
+  PROP.ghost_clear = () => ghost(F[3], Pal.snow[3]);                // 可以放，但這一格的樹木／岩石要先清掉（橘色）
+  // 整地標記（v0.02）：貼在地上的虛線框（叉在頭上的牌子 clear_tag）。variant 0 要清除（紅）、1 清完鋪土路（木色）
+  PROP.clear_mark = a => {
+    const m = tileMask(), b = G.buf(64, 32), at = (x, y) => G.get(m, x, y), road = a.variant & 1;
+    const c1 = road ? WD[4] : F[2];
+    const depth = (x, y) => { for (let k = 1; k <= 2; k++) if (!(at(x - 2 * k, y) && at(x + 2 * k, y) && at(x, y - k) && at(x, y + k))) return k; return 9; };
+    for (let y = 0; y < 32; y++) for (let x = 0; x < 64; x++) {
+      if (!at(x, y)) continue;
+      const d = depth(x, y);
+      if (d <= 2 && ((x + 2 * y) >> 2) % 3 !== 0) G.px(b, x, y, d === 1 ? c1 : Pal.ink);
+    }
+    return G.sprite(b, 32, 0);
+  };
+  // 浮在要清除的東西頭上的小牌子（紅底白叉；variant 1 是清完鋪路的木色）。錨點在底部中央
+  PROP.clear_tag = a => {
+    const rows = ['.OOOOO.', 'OwOOOwO', 'OOwOwOO', 'OOOwOOO', 'OOwOwOO', 'OwOOOwm', '.OOOmm.', '...m...'];
+    const b = G.pad(art(rows, a.variant & 1 ? { O: WD[3], m: WD[1], w: Pal.snow[3] } : { O: F[1], m: Pal.roof[1], w: Pal.snow[3] }), 1);
+    G.outline(b, Pal.ink);
+    return G.sprite(b, b.w >> 1, b.h);
+  };
+  // 門口格的框：門在屋後（rot 2、3）看不到時，把門外那一格用粗的虛線框標出來
+  PROP.door_tile = () => {
+    const m = tileMask(), b = G.buf(64, 32), at = (x, y) => G.get(m, x, y);
+    const depth = (x, y) => { for (let k = 1; k <= 3; k++) if (!(at(x - 2 * k, y) && at(x + 2 * k, y) && at(x, y - k) && at(x, y + k))) return k; return 9; };
+    for (let y = 0; y < 32; y++) for (let x = 0; x < 64; x++) {
+      if (!at(x, y)) continue;
+      const d = depth(x, y);
+      if (d > 3) continue;
+      if (d === 3) { G.px(b, x, y, Pal.ink); continue; }
+      G.px(b, x, y, ((x + 2 * y) >> 3) & 1 ? Pal.ink : d === 1 ? F[4] : F[3]);
+    }
+    return G.sprite(b, 32, 0);
+  };
   // 門口朝向的箭頭：畫在建築門外那一格上，指向 BH.DIRS[variant]
   PROP.door_arrow = a => {
     const d = BH.DIRS[(a.variant | 0) & 3], b = G.buf(64, 34);
@@ -9872,6 +10570,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     bakery: ['....ssssss....', '..ssssssssSS..', '.sssssssssSSS.', '.ssskkkkkksSS.', 'sssk.oYYo.kSSz', 'sssk.YyyY.kSSz', 'sssknllllnkSSz', 'ssskkkkkkkkSSz', 'ssssssssssSSSz', '.zzzzzzzzzzzz.'],
     // ── 工具 ──
     road: ['GGGGGGGGvnnnvG', 'GGGGGGGvnnnvGG', 'GGGGGGvnnnvGGG', 'GGGGGvnnnnvGGG', 'GGGGvnnVnvGGGG', 'GGGvnnnnvGGGGG', 'GGvnnnnvGGGGGG', 'GGvnVnnvGGGGGG', 'GGvnnnnvGGGGGG', 'GGGvnnnnvGGGGG'],
+    clearing: ['.........sS...', '........ssSz..', '.....nNsssSSz.', '....nNb.sSz...', '...nNb........', '..nNb...GGg...', '.nNb...GgGGh..', 'nNb.....hGh...', '.....NNNnbNN..', '....NnnWWnnNb.', '....NnWnnWnNb.', '....bNNNNNNbb.'],
     protect: ['....GGGGG.....', '..GGgggGGhh...', '.GgggGgGGGhh..', '.GggGGGGGhhH..', '.GGGGGGhhhhH..', '..hGGhhhhHH...', '....hnbHH.....', '.....nb.ffffF.', '.....nb.fwfFd.', '.....nb.ffFFd.', '....nnbb.fFd..', '..........d...'],
     // ── 資源列 ──
     pop: ['......ttt...', '.bbbb.tqqt..', 'bbbbbbqkqk..', 'bqqqqqbqqq..', 'bqkqkq.OOO..', '.qqqqQOOOOm.', '..qqQ.OOOOm.', '.FFfFFdOOmm.', 'FFFfFFFdOmm.', 'FFFfFFFd....', 'FFFFFFFd....'],
@@ -10256,7 +10955,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     }
     // 麥田格的階段
     farmNow.fill(-1);
-    for (const b of st.buildings) if (b.farm) for (const t of b.farm.tiles) if (t.x >= 0 && t.y >= 0 && t.x < mw && t.y < mh) farmNow[t.y * mw + t.x] = t.stage;
+    for (const b of st.buildings) if (b.farm) for (const t of b.farm.tiles) if (t.x >= 0 && t.y >= 0 && t.x < mw && t.y < mh && !(m.clear && m.clear[t.y * mw + t.x])) farmNow[t.y * mw + t.x] = t.stage;   // 還沒清掉樹木／岩石的格先不畫成田
     const ter = m.terrain, road = m.road, wear = m.wear, feat = m.feat, featV = m.featV, n = mw * mh;
     let terChanged = false;
     for (let i = 0; i < n; i++) {
@@ -10405,7 +11104,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
 
   // ════════════════════════════ 人物 ════════════════════════════
   const precs = new Map();                  // id → 插值與動畫紀錄
-  const POSE_FPS = { idle: 1.6, sit: 1.4, chat: 3, eat: 3.2, chop: 6, hammer: 6.5, hoe: 5, sow: 4, gather: 3.2, stir: 4, knead: 4.5, draw: 4.5, play: 7, shiver: 9, wave: 5.5 };
+  const POSE_FPS = { idle: 1.6, sit: 1.4, chat: 3, eat: 3.2, chop: 6, hammer: 6.5, hoe: 5, sow: 4, gather: 3.2, stir: 4, knead: 4.5, draw: 4.5, play: 7, shiver: 9, wave: 5.5, pick: 5 };
   const ST_KEY = { hungry: 'st_hungry', starving: 'st_starving', cold: 'st_cold', sick: 'st_sick' };
   function personRec(p, tick, acc) {
     let r = precs.get(p.id);
@@ -10535,7 +11234,10 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     const faceX = (off) => { for (let t = 0.3; t < b.h - 0.1; t += 0.5) { const y = b.y + t, x = b.x + b.w + off; if (b.rot === 0 && Math.abs(y - (b.door.y + 0.5)) < 0.45) continue; if (free(x, y)) out.push({ x, y }); } };
     const faceY = (off) => { for (let t = 0.3; t < b.w - 0.1; t += 0.5) { const x = b.x + t, y = b.y + b.h + off; if (b.rot === 1 && Math.abs(x - (b.door.x + 0.5)) < 0.45) continue; if (free(x, y)) out.push({ x, y }); } };
     // 門那一面的位置由近到遠排（離門近的先用）
+    // 門在屋後（rot 2、3）時貨一樣堆在朝鏡頭的兩面（堆在屋後看不到），從靠門的那一端排起
     if (b.rot === 0) { faceX(0.3); out.sort((p, q) => Math.abs(p.y - b.door.y - 0.5) - Math.abs(q.y - b.door.y - 0.5)); faceY(0.3); }
+    else if (b.rot === 2) { faceY(0.3); out.sort((p, q) => p.x - q.x); faceX(0.3); }
+    else if (b.rot === 3) { faceX(0.3); out.sort((p, q) => p.y - q.y); faceY(0.3); }
     else { faceY(0.3); out.sort((p, q) => Math.abs(p.x - b.door.x - 0.5) - Math.abs(q.x - b.door.x - 0.5)); faceX(0.3); }
     return out;
   }
@@ -11060,14 +11762,37 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     }
   }
   function drawGhostTiles(tiles, alpha) {
-    const ok = S.prop('ghost_ok', 0, 0), bad = S.prop('ghost_bad', 0, 0);
+    const ok = S.prop('ghost_ok', 0, 0), bad = S.prop('ghost_bad', 0, 0), clr = S.prop('ghost_clear', 0, 0);
     if (alpha != null) ctx.globalAlpha = alpha;
-    for (let i = 0; i < tiles.length; i++) { const t = tiles[i]; blit(t.ok === false ? bad : ok, (t.x - t.y) * 32, (t.x + t.y) * 16); }
+    for (let i = 0; i < tiles.length; i++) { const t = tiles[i]; blit(t.ok === false ? bad : t.clear ? clr : ok, (t.x - t.y) * 32, (t.x + t.y) * 16); }   // clear：可以，但要先清掉樹木／岩石（橘色）
     ctx.globalAlpha = 1;
+  }
+  // 整地標記（v0.02）：看得到的範圍內所有有標記的格。fn(tx, ty, i, v)，由後往前
+  function eachClearMark(fn) {
+    const cl = map.clear;
+    if (!cl) return;
+    const dA = Math.max(0, Math.floor(view.y0 / 16) - 2), dB = Math.min(mw + mh - 2, Math.ceil((view.y1 + 70) / 16));
+    const sA = Math.floor(view.x0 / 32) - 1, sB = Math.ceil(view.x1 / 32) + 1;
+    for (let d = dA; d <= dB; d++) {
+      let s0 = Math.max(sA, -d, d - 2 * (mh - 1)); const s1 = Math.min(sB, d, 2 * (mw - 1) - d);
+      if ((s0 + d) & 1) s0++;
+      for (let s = s0; s <= s1; s += 2) { const tx = (d + s) >> 1, ty = (d - s) >> 1, i = ty * mw + tx; if (cl[i]) fn(tx, ty, i, cl[i]); }
+    }
+  }
+  // 小牌子要浮多高：比那一格的東西高一點
+  function clearTagHeight(i) {
+    const f = map.feat[i], v = map.featV[i];
+    if (f === F.TREE) return v >= 60 ? 56 : v >= 30 ? 34 : 15;
+    if (f === F.BUSH) return 17;
+    if (f === F.STUMP || f === F.STONES) return 12;
+    if (f) return 10;
+    return map.terrain[i] === T.ROCK ? 24 : 6;
   }
   // 貼地的提示：護樹範圍；蓋井時哪裡有地下水、蓋磨坊時哪些岸邊可用
   function groundHints() {
     const tool = app.tool || {}, pv = app.preview, m = map, kind = tool.kind || 'select';
+    // 整地標記：貼在地上的虛線框與叉（隨時都畫；頭上的小牌子在 drawOverlays）
+    eachClearMark((tx, ty, i, v) => blit(S.prop('clear_mark', v === 2 ? 1 : 0, 0), (tx - ty) * 32, (tx + ty) * 16));
     // 護樹工具：標出所有受保護的格
     if (kind === 'protect') {
       const dA = Math.max(0, Math.floor(view.y0 / 16) - 2), dB = Math.min(mw + mh - 2, Math.ceil(view.y1 / 16));
@@ -11098,6 +11823,15 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     if (!pv) return;
     if (pv.kind === 'build' && pv.res && D.BUILDINGS[pv.key]) drawGhostTiles(pv.res.tiles || [], k);
     else if ((pv.kind === 'road' || pv.kind === 'eraseRoad' || pv.kind === 'protect') && pv.tiles) drawGhostTiles(pv.tiles, 0.9 * k);
+    else if (pv.kind === 'clear' && pv.tiles) {
+      drawGhostTiles(pv.tiles, 0.9 * k);
+      if (pv.rect) {
+        const q = pv.rect;
+        ctx.globalAlpha = Math.min(1, k * 1.4);
+        regionBorder(q.x0, q.y0, q.x1, q.y1, (tx, ty) => tx >= q.x0 && ty >= q.y0 && tx <= q.x1 && ty <= q.y1, pv.on ? own.edge : own.edgeBlue);
+        ctx.globalAlpha = 1;
+      }
+    }
     else if (pv.kind === 'farm' && pv.res) {
       drawGhostTiles(pv.res.tiles || [], k);
       const x0 = pv.x, y0 = pv.y, x1 = pv.x + pv.w - 1, y1 = pv.y + pv.h - 1;
@@ -11115,7 +11849,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
       // 半透明的建築
       let variant = 0;
       if (pv.key === 'mill' && BH.World && BH.World.waterSide) { const ws = BH.World.waterSide(m, pv.x, pv.y, w, h); variant = ws >= 0 ? ws : 0; }
-      const s = S.building(pv.key, { stage: 4, season, snow: snowLv, lit: false, warm: false, rot: pv.rot ? 1 : 0, variant, frame: 0 });
+      const s = S.building(pv.key, { stage: 4, season, snow: snowLv, lit: false, warm: false, rot: BH.rot(pv.rot), variant, frame: 0 });
       const ax = (pv.x - pv.y) * 32, ay = (pv.x + pv.y) * 16;
       ctx.globalAlpha = res.ok ? 0.62 : 0.5;
       const tint = res.ok ? null : 'rgba(226,60,36,0.45)';
@@ -11123,14 +11857,19 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
       if (s.roof) blitFx(s.roof, ax, ay, 0, s.roof.c.width, tint, 0);
       ctx.globalAlpha = 1;
       // 門口
-      const door = res.door || (pv.rot ? { x: pv.x + (w >> 1), y: pv.y + h } : { x: pv.x + w, y: pv.y + (h >> 1) });
+      const door = res.door || BH.doorTile(pv.x, pv.y, w, h, pv.rot), back = BH.rot(pv.rot) >= 2;
       if (door && def.w * def.h > 1 || (door && pv.key === 'well')) {
         const blocked = !res.ok && res.door && (res.tiles || []).every(t => t.ok !== false);
         if (blocked) blit(S.prop('ghost_bad', 0, 0), (door.x - door.y) * 32, (door.x + door.y) * 16);
-        blit(S.prop('door_arrow', pv.rot ? 1 : 0, 0), (door.x - door.y) * 32, (door.x + door.y) * 16 + Math.round(Math.sin(animT * 5) * 1));
+        else if (back) blit(S.prop('door_tile', 0, 0), (door.x - door.y) * 32, (door.x + door.y) * 16);      // 門在屋後看不到：把門口那一格整格標出來
+        blit(S.prop('door_arrow', BH.rot(pv.rot), 0), (door.x - door.y) * 32, (door.x + door.y) * 16 + Math.round(Math.sin(animT * 5) * 1));
       }
     }
     previewTiles(0.3);
+    // 整地標記頭上的小牌子（畫在最上層：樹再高、天再黑也看得到哪些要清）
+    const busy = {};                               // 有人正在動手的格不畫牌子，免得擋住人
+    if (map.clear && state) for (const p of state.people) if (p.task && p.task.kind === 'clear' && p.task.ph === 1) busy[p.task.ty * mw + p.task.tx] = 1;
+    eachClearMark((tx, ty, i, v) => busy[i] || blit(S.prop('clear_tag', v === 2 ? 1 : 0, 0), (tx - ty) * 32, (tx + ty + 1) * 16 - clearTagHeight(i) - Math.round(Math.sin(animT * 3 + tx + ty) * 1)));
     // 工具的游標格
     if (kind !== 'select' && hv && !(pv && (pv.kind === 'build' || pv.kind === 'farm')) && hv.x >= 0 && hv.y >= 0 && hv.x < mw && hv.y < mh) blit(S.prop('select_tile', 0, 0), (hv.x - hv.y) * 32, (hv.x + hv.y) * 16);
     // 選到的建築：輪廓、門口、作業半徑、搬運連線
@@ -11140,7 +11879,10 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
         if (b.key === 'farm') regionBorder(b.x, b.y, b.x + b.w - 1, b.y + b.h - 1, (tx, ty) => tx >= b.x && ty >= b.y && tx < b.x + b.w && ty < b.y + b.h, own.edge);
         else {
           blit(outlineOf(r.s), r.ax, r.ay);
-          if (b.door && b.w * b.h > 1) blit(S.prop('door_arrow', b.rot ? 1 : 0, 0), (b.door.x - b.door.y) * 32, (b.door.x + b.door.y) * 16);
+          if (b.door && b.w * b.h > 1) {
+            if (BH.rot(b.rot) >= 2) blit(S.prop('door_tile', 0, 0), (b.door.x - b.door.y) * 32, (b.door.x + b.door.y) * 16);
+            blit(S.prop('door_arrow', BH.rot(b.rot), 0), (b.door.x - b.door.y) * 32, (b.door.x + b.door.y) * 16);
+          }
         }
         if (D.BUILDINGS[b.key] && D.BUILDINGS[b.key].radius && b.state === 'done') drawRadius(b.key, b.x + b.w / 2, b.y + b.h / 2);
         drawHaulLines(st, b);
@@ -11360,7 +12102,8 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
 // 放置預覽放在 app.preview（畫面模組讀它來畫）：
 //   { kind: 'build', key, x, y, rot, res }　　res 是 BH.Actions.canPlace 的結果
 //   { kind: 'farm', x, y, w, h, res, dragging }
-//   { kind: 'road' | 'eraseRoad' | 'protect', tiles: [{ x, y, ok }], on }
+//   { kind: 'road' | 'eraseRoad' | 'protect', tiles: [{ x, y, ok, clear }], on }　clear：這一格可以，但要先清掉樹木／岩石
+//   { kind: 'clear', tiles: [{ x, y, ok, clear }], on, rect: { x0, y0, x1, y1 } 或 null, note, count }　清除工具：拖曳框出的範圍與裡面會被標記（或取消）的格
 //   { kind: 'demolish', id }
 (function () {
   'use strict';
@@ -11404,7 +12147,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     Bus.emit('ui:select', sel);
   }
   function setTool(kind, key) {
-    app.tool = { kind, key: key || null, rot: (app.tool && app.tool.rot) || 0 };
+    app.tool = { kind, key: key || null, rot: BH.rot(app.tool && app.tool.rot) };
     drag = null; app.preview = null;
     Bus.emit('ui:tool', app.tool);
     cursor();
@@ -11446,7 +12189,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     if (kind === 'road') {
       const ter = D.TERRAIN[m.terrain[i]];
       if (m.road[i]) return m.road[i] === D.ROAD.DIRT;
-      if (!ter || !ter.build || m.occ[i]) return false;
+      if (!ter || (!ter.build && m.terrain[i] !== D.T.ROCK) || m.occ[i]) return false;
       if (m.feat[i] === D.F.ELM || m.feat[i] === D.F.SPRING) return false;
       if (m.feat[i] === D.F.TREE && m.protect[i]) return false;
       return true;
@@ -11454,11 +12197,40 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     if (kind === 'eraseRoad') return m.road[i] === D.ROAD.DIRT;
     return !m.occ[i] && !m.road[i];
   }
+  // 這一格要先派人清掉樹木／岩石嗎（低矮的花草不算）
+  function needsClearing(s, x, y) {
+    const r = BH.Actions.clearable(s, x, y);
+    return !!(r && r.ok && D.CLEAR[r.kind] && !D.CLEAR[r.kind].soft);
+  }
+  // 清除工具的預覽：只列出會被改到的格（on：可以清、還沒標記的；off：有標記的），以及擋著不能清的（受保護的樹、老榆樹、泉眼）
+  function clearTiles(s, tiles, on) {
+    const out = [], m = s.map;
+    let note = '', count = 0;
+    for (const t of tiles) {
+      const r = BH.Actions.clearable(s, t.x, t.y);
+      if (!r) continue;
+      const occ = m.occ[t.y * m.w + t.x];
+      if (on) {
+        if (r.ok && !r.marked) { out.push({ x: t.x, y: t.y, ok: true, clear: true }); count++; }
+        else if (!r.ok && !occ && (m.feat[t.y * m.w + t.x] === D.F.ELM || m.feat[t.y * m.w + t.x] === D.F.SPRING || m.feat[t.y * m.w + t.x] === D.F.TREE)) { out.push({ x: t.x, y: t.y, ok: false }); note = note || r.reason; }
+      } else if (r.marked && !occ) { out.push({ x: t.x, y: t.y, ok: true }); count++; }
+    }
+    return { tiles: out, note, count };
+  }
   function paintPreview() {
     const s = state();
     if (!drag || !s) return;
     const k = toolKind();
-    app.preview = { kind: k, on: drag.on, tiles: drag.tiles.map(t => ({ x: t.x, y: t.y, ok: k === 'protect' ? (drag.on ? tileOk(s, k, t.x, t.y) : false) : tileOk(s, k, t.x, t.y) })) };
+    if (k === 'clear') {
+      const c = clearTiles(s, drag.tiles, drag.on), a = drag.start, b = drag.last;
+      app.preview = { kind: 'clear', on: drag.on, tiles: c.tiles, note: c.note, count: c.count, rect: { x0: Math.min(a.x, b.x), y0: Math.min(a.y, b.y), x1: Math.max(a.x, b.x), y1: Math.max(a.y, b.y) } };
+      return;
+    }
+    app.preview = { kind: k, on: drag.on, tiles: drag.tiles.map(t => {
+      const o = { x: t.x, y: t.y, ok: k === 'protect' ? (drag.on ? tileOk(s, k, t.x, t.y) : false) : tileOk(s, k, t.x, t.y) };
+      if (k === 'road' && o.ok && !s.map.road[t.y * s.map.w + t.x] && needsClearing(s, t.x, t.y)) o.clear = true;
+      return o;
+    }) };
   }
   let quiet = null;                        // 剛劃好田的那一格：游標離開之前不顯示預覽
   function refreshPreview() {
@@ -11476,7 +12248,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     if (k === 'build' && D.BUILDINGS[tool.key]) {
       const def = D.BUILDINGS[tool.key];
       if (def.variable) { const r = farmRect(t, t); app.preview = { kind: 'farm', x: r.x, y: r.y, w: r.w, h: r.h, res: BH.Actions.canPlace(s, 'farm', r.x, r.y, 0, r.w, r.h) }; return; }
-      const o = buildOrigin(tool.key, t), rot = tool.rot ? 1 : 0;
+      const o = buildOrigin(tool.key, t), rot = BH.rot(tool.rot);
       app.preview = { kind: 'build', key: tool.key, x: o.x, y: o.y, rot, res: BH.Actions.canPlace(s, tool.key, o.x, o.y, rot) };
     } else if (k === 'farm') {
       const r = farmRect(t, t);
@@ -11484,6 +12256,10 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     } else if (k === 'demolish') {
       const pk = Rn() && Rn().pick(mouse.x, mouse.y, { skipPeople: true });
       app.preview = pk && pk.type === 'building' ? { kind: 'demolish', id: pk.id } : null;
+    } else if (k === 'clear') {
+      // 還沒按下去：游標那一格能不能清、為什麼不能
+      const c = clearTiles(s, [t], true);
+      app.preview = { kind: 'clear', on: true, tiles: c.tiles, note: c.note, count: c.count, rect: null };
     } else app.preview = null;
   }
 
@@ -11509,6 +12285,14 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     }
     drag.last = { x: t.x, y: t.y };
   }
+  // 清除工具：從起點到游標框出一塊矩形（點一下就是一格；每邊最多 32 格）
+  function rectPaint(t) {
+    drag.tiles = []; drag.seen = {};
+    const a = drag.start, cl = (v, o) => Math.max(o - 31, Math.min(o + 31, v));
+    const bx = cl(t.x, a.x), by = cl(t.y, a.y);
+    for (let y = Math.min(a.y, by); y <= Math.max(a.y, by); y++) for (let x = Math.min(a.x, bx); x <= Math.max(a.x, bx); x++) addTile({ x, y });
+    drag.last = { x: bx, y: by };
+  }
   // 按住 Shift：從起點到游標拉一條直角的路
   function linePaint(t) {
     drag.tiles = []; drag.seen = {};
@@ -11530,25 +12314,38 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
   function applyBuild(t) {
     const s = state(), tool = app.tool, def = D.BUILDINGS[tool.key];
     if (!def) { toast('還沒選要蓋什麼。', 'warn'); return; }
-    if (def.variable) { const r = farmRect(t, t); report(BH.Actions.placeFarm(s, r.x, r.y, r.w, r.h), `劃出 ${r.w} × ${r.h} 的麥田。`); return; }
+    if (def.variable) { const r = farmRect(t, t), fr = BH.Actions.placeFarm(s, r.x, r.y, r.w, r.h); report(fr, `劃出 ${r.w} × ${r.h} 的麥田。` + (fr && fr.clear ? `田裡有 ${fr.clear} 處樹木／岩石，清掉之後才開始耕作。` : '')); return; }
     const o = buildOrigin(tool.key, t);
-    const res = BH.Actions.placeBuilding(s, tool.key, o.x, o.y, tool.rot ? 1 : 0);
-    report(res, tool.key === 'house' ? '劃好一塊宅地，等人家來認領。' : `劃定了${def.name}的工地。`);
+    const res = BH.Actions.placeBuilding(s, tool.key, o.x, o.y, BH.rot(tool.rot));
+    report(res, (tool.key === 'house' ? '劃好一塊宅地，等人家來認領。' : `劃定了${def.name}的工地。`) + (res && res.clear ? `佔地裡有 ${res.clear} 處樹木／岩石，會先清掉再動工。` : ''));
   }
   function applyPaint() {
     const s = state(), k = toolKind(), tiles = drag.tiles;
     if (!tiles.length) return;
-    if (k === 'road') { const r = BH.Actions.paintRoad(s, tiles); report(r, `鋪了 ${r.count} 格土路。`); }
+    if (k === 'road') {
+      const r = BH.Actions.paintRoad(s, tiles);
+      report(r, (r.count ? `鋪了 ${r.count} 格土路。` : '') + (r.pending ? `${r.count ? '另有' : '這'} ${r.pending} 格有樹木／岩石擋著，已標記清除，清完會自動鋪上土路。` : ''));
+    }
+    else if (k === 'clear') {
+      const r = BH.Actions.markClear(s, tiles, drag.on);
+      let txt = '';
+      if (r && r.ok && drag.on) {
+        const parts = [];
+        for (const key in D.CLEAR) if (r.by && r.by[key]) parts.push(D.CLEAR[key].name + ' ' + r.by[key]);
+        txt = `標記了 ${r.count} 處要清除（${parts.join('、')}），雜工有空就會來清。` + (r.skipped ? `另有 ${r.skipped} 處不能清：${r.note}` : '');
+      } else if (r && r.ok) txt = `取消了 ${r.count} 處的清除標記。`;
+      report(r, txt);
+    }
     else if (k === 'eraseRoad') { const r = BH.Actions.eraseRoad(s, tiles); report(r, `拆了 ${r.count} 格土路。`); }
     else if (k === 'protect') {
       const r = BH.Actions.protect(s, tiles, drag.on);
-      report(r, drag.on ? (r.trees ? `這片範圍受保護了，裡面有 ${r.trees} 棵樹。` : '這片範圍受保護了（目前沒有樹）。') : '取消了這片範圍的保護。');
+      report(r, drag.on ? (r.trees ? `這片範圍受保護了，裡面有 ${r.trees} 棵樹。` + (r.unmarked ? `其中 ${r.unmarked} 棵原本標記要清除，已取消標記。` : '') : '這片範圍受保護了（目前沒有樹）。') : '取消了這片範圍的保護。');
     }
   }
   function applyFarm() {
     const s = state(), r = farmRect(drag.start, drag.last);
     const res = BH.Actions.placeFarm(s, r.x, r.y, r.w, r.h);
-    report(res, `劃出 ${r.w} × ${r.h} 的麥田。`);
+    report(res, `劃出 ${r.w} × ${r.h} 的麥田。` + (res && res.clear ? `田裡有 ${res.clear} 處樹木／岩石，清掉之後才開始耕作。` : ''));
     return !!(res && res.ok);
   }
   function applyDemolish(px, py) {
@@ -11600,11 +12397,13 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     const k = toolKind(), t = tileAt(p.x, p.y);
     const base = { button: 0, sx: p.x, sy: p.y, lx: p.x, ly: p.y, moved: false, start: t, last: t };
     if (k === 'select') drag = Object.assign(base, { kind: 'pan' });
-    else if (k === 'road' || k === 'eraseRoad' || k === 'protect') {
+    else if (k === 'road' || k === 'eraseRoad' || k === 'protect' || k === 'clear') {
       if (!t) return;
       drag = Object.assign(base, { kind: 'paint', tiles: [], seen: {}, on: true });
       if (k === 'protect') drag.on = !s.map.protect[t.y * s.map.w + t.x];     // 從已保護的格開始塗：取消保護
-      extendPaint(t); paintPreview();
+      if (k === 'clear') { const i = t.y * s.map.w + t.x; drag.on = !(s.map.clear && s.map.clear[i] && !s.map.occ[i]); }   // 從已標記的格開始拖：取消標記
+      if (k === 'clear') rectPaint(t); else extendPaint(t);
+      paintPreview();
     } else if (k === 'farm' || (k === 'build' && D.BUILDINGS[app.tool.key] && D.BUILDINGS[app.tool.key].variable)) {
       if (!t) return;
       drag = Object.assign(base, { kind: 'rect' });
@@ -11626,7 +12425,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     const t = tileAt(p.x, p.y);
     if (!t) return;
     if (drag.kind === 'paint') {
-      if (t.x !== drag.last.x || t.y !== drag.last.y) { if (e.shiftKey && toolKind() !== 'protect') linePaint(t); else extendPaint(t); paintPreview(); }
+      if (t.x !== drag.last.x || t.y !== drag.last.y) { if (toolKind() === 'clear') rectPaint(t); else if (e.shiftKey && toolKind() !== 'protect') linePaint(t); else extendPaint(t); paintPreview(); }
     } else if (drag.kind === 'rect') {
       if (t.x !== drag.last.x || t.y !== drag.last.y) { drag.last = t; refreshPreview(); }
     }
@@ -11682,7 +12481,8 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
       case 'Escape': e.preventDefault(); back(); break;
       case 'KeyG': app.showGrid = !app.showGrid; break;
       case 'KeyR':
-        if (toolKind() === 'build') { app.tool.rot = app.tool.rot ? 0 : 1; Bus.emit('ui:tool', app.tool); refreshPreview(); }
+        // 門的朝向在四個方向間循環（畫面上順時針：右下 → 左下 → 左上 → 右上）；Shift+R 反向
+        if (toolKind() === 'build') { app.tool.rot = (BH.rot(app.tool.rot) + (e.shiftKey ? 3 : 1)) & 3; Bus.emit('ui:tool', app.tool); refreshPreview(); }
         break;
       case 'KeyF': {
         const sel = app.selection;
@@ -12174,7 +12974,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     warehouse: '點一下：拿起「倉庫」。', stock: '點一下：打開糧儲明細。', homes: '點一下：拿起「宅地」。',
   };
   function goalGo(st, key) {
-    const has = k => st.buildings.some(b => b.key === k), tool = (kind, k) => { app.tool = { kind, key: k || null, rot: 0 }; Bus.emit('ui:tool', app.tool); };
+    const has = k => st.buildings.some(b => b.key === k), tool = (kind, k) => { app.tool = { kind, key: k || null, rot: BH.rot(app.tool && app.tool.rot) }; Bus.emit('ui:tool', app.tool); };
     const lm = st.map.landmarks || {};
     switch (key) {
       case 'road': tool('road'); break;
@@ -12224,7 +13024,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
         const logs = (it.cost || []).find(q => q.good === 'log');
         const tip = tipAttr(it.name + (it.count ? `（已有 ${it.count}）` : ''), it.desc, it.sizeText ? '佔地：' + it.sizeText : '', it.needsText ? '選址：' + it.needsText : '',
           it.jobName ? `${it.jobName}：${it.slotsText}` : '', '建材：' + it.costText);
-        h += `<button class="bh-tool${on ? ' on' : ''}" data-act="tool" data-tool="${esc(it.tool)}" data-key="${esc(it.key || '')}"${tip}>${ic(it.key || it.tool, 'bh-big')}<span class="n">${esc(it.name)}</span><span class="c">${logs ? ic('log') + logs.n : '不花料'}</span></button>`;
+        h += `<button class="bh-tool${on ? ' on' : ''}" data-act="tool" data-tool="${esc(it.tool)}" data-key="${esc(it.key || '')}"${tip}>${ic(it.icon || it.key || it.tool, 'bh-big')}<span class="n">${esc(it.name)}</span><span class="c">${logs ? ic('log') + logs.n : '不花料'}</span></button>`;
       }
       h += '</div></div>';
     }
@@ -12237,17 +13037,23 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     else if (tool.kind === 'eraseRoad') hint = '<b>拆路</b>　按住左鍵拖過要拆的土路，放開完成。' + CANCEL;
     else if (tool.kind === 'farm') hint = `<b>麥田</b>　按住左鍵拖曳劃出田地（${cur ? esc(cur.sizeText) : '2 × 2 到 6 × 6 格'}），放開完成。` + CANCEL;
     else if (tool.kind === 'protect') hint = '<b>護樹</b>　按住左鍵拖曳塗刷護樹範圍，再塗一次可取消。' + CANCEL;
+    else if (tool.kind === 'clear') {
+      const n = BH.Sim && BH.Sim._ && BH.Sim._.clearCount ? BH.Sim._.clearCount(state) : 0, wt = n ? BH.Sim._.clearLogFull(state) : 0, nw = n ? state.people.filter(p => p.task && p.task.kind === 'clear').length : 0;
+      hint = '<b>清除</b>　按住左鍵拖曳框出範圍（點一下是一格），裡面的樹木、野果叢、花草、碎石和岩石會被標記，雜工有空就來清掉。從已標記的格開始拖是取消標記。' + (n ? `目前有 ${n} 處等著清，${nw ? nw + ' 人正在清' : '還沒有人手過來'}。` : '') + (wt ? `<span class="c-warn">存放處的原木到上限了：砍下的樹只能劈成木柴（蓋倉庫或伐木場可以留住原木）。</span>` : '') + CANCEL;
+    }
     else if (tool.kind === 'demolish') hint = '<b>拆除</b>　點一下要拆的建築或工地。' + CANCEL;
     else if (tool.kind === 'build') {
       const nm = cur ? cur.name : (D.BUILDINGS[tool.key] ? D.BUILDINGS[tool.key].name : '建築');
-      hint = `<b>${esc(nm)}</b>　點一下${tool.key === 'house' ? '劃出宅地' : '放置'}。R 鍵把門換一面（現在朝${tool.rot ? '左下' : '右下'}）。` + (cur && cur.needsText ? esc(cur.needsText) + '。' : '') + CANCEL;
+      hint = `<b>${esc(nm)}</b>　點一下${tool.key === 'house' ? '劃出宅地' : '放置'}。按 R 轉門的方向（四個方向，Shift+R 反轉；現在朝${['右下', '左下', '左上', '右上'][BH.rot(tool.rot)]}${BH.rot(tool.rot) >= 2 ? '，門在屋後' : ''}）。` + (cur && cur.needsText ? esc(cur.needsText) + '。' : '') + CANCEL;
     }
     // 輸入模組把放置預覽放在 app.preview（res 是 BH.Actions.canPlace 的結果）：這裡不能放的時候直接說原因
     const pv = app.preview, why = hint && pv && pv.res && !pv.res.ok ? pv.res.reason : '';
     if (why) hint += `<span class="c-warn">　${esc(why)}</span>`;
+    else if (hint && pv && pv.res && pv.res.ok && pv.res.clear > 0) hint += `<span class="c-info">　佔地裡有 ${pv.res.clear} 處樹木／岩石（橘色的格）：放下去之後會先派人清掉，清完才動工。</span>`;
+    else if (hint && pv && pv.kind === 'clear' && pv.note) hint += `<span class="c-warn">　${esc(pv.note)}</span>`;
     else if (hint && app.hover && BH.Query.tileInfo) {
       const ti = BH.Query.tileInfo(state, app.hover.x, app.hover.y);
-      if (ti && ti.terrainName) hint += `<span class="bh-dim">　滑鼠下：${esc(ti.terrainName)}${ti.featureName ? '・' + esc(ti.featureName) : ''}</span>`;
+      if (ti && ti.terrainName) hint += `<span class="bh-dim">　滑鼠下：${esc(ti.terrainName)}${ti.featureName ? '・' + esc(ti.featureName) : ''}${ti.clear ? (ti.clear === 2 ? '（清完鋪路）' : '（已標記清除）') : tool.kind === 'clear' && ti.clearable ? '（可以清除：' + esc(D.CLEAR[ti.clearKind].name) + '）' : ''}</span>`;
     }
     show(els.hint, !!hint);
     if (hint) setHTML(els.hint, hint);
@@ -12360,6 +13166,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     const tags = [];
     if (ti.road === D.ROAD.DIRT) tags.push('土路'); else if (ti.road === D.ROAD.BRIDGE) tags.push('舊木橋');
     if (ti.protect) tags.push('護樹範圍');
+    if (ti.clear) tags.push(ti.clear === 2 ? '清完鋪路' : '標記清除');
     if (!ti.buildable) tags.push('不能蓋東西');
     if (tags.length) h += `<div class="bh-chips" style="margin-top:.4em">${tags.map(t => `<span class="bh-tag">${t}</span>`).join('')}</div>`;
     const secs = [['tile', h]];
@@ -12465,7 +13272,8 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     ['右鍵或 Esc', '逐層返回：取消工具 → 取消選取 → 開選單'],
     ['按住 Tab', '淡化全部屋頂'],
     ['F', '跟隨選取的人'],
-    ['R', '把建築的門換一面'],
+    ['R／Shift+R', '放置建築時轉門的方向（四個方向）'],
+    ['清除工具', '拖曳框出範圍，標記要清掉的樹木、花草、碎石與岩石；從已標記的格開始拖是取消'],
     ['G', '顯示格線'],
   ];
   function openModal(name, arg) {
@@ -12524,7 +13332,8 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     let h = '<div class="bh-modal bh-wide"><div class="bh-mhead">操作說明</div><div class="bh-mbody bh-scroll bh-help"><h4>按鍵</h4><table class="bh-keys">';
     for (const k of KEYS) h += `<tr><td>${esc(k[0])}</td><td>${esc(k[1])}</td></tr>`;
     h += '</table><h4>怎麼玩</h4><ul>';
-    h += '<li>從畫面下方的建造列選一樣東西，再到地圖上放置。土路、麥田、護樹用拖曳的。</li>';
+    h += '<li>從畫面下方的建造列選一樣東西，再到地圖上放置。土路、麥田、護樹、清除用拖曳的。</li>';
+    h += '<li>樹木、野果叢、碎石和岩石擋路時，用「清除」框起來，雜工有空會走過去清掉（砍下的成樹留下原木，岩石敲掉變成平地）。直接把建築、麥田或土路蓋在上面也可以：會先清掉，清完才動工。老榆樹、泉眼、河水、舊石基和受保護的樹不能清。</li>';
     h += '<li>你不能指派誰去做什麼。劃出宅地，家庭會自己認領、備料、動工；開了職缺，居民會自己決定去不去。</li>';
     h += '<li>所有東西都要有人搬，一趟 2 份。哪裡停工了，點它看原因：缺什麼、誰正在送過來。</li>';
     h += '<li>點任何一個人，最上面三句話是他正在做什麼、為什麼、接下來想做什麼。</li>';
@@ -12673,7 +13482,8 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
       // 建造列
       case 'tool': {
         const cur = app.tool || {}, key = d.key || null;
-        app.tool = (cur.kind === d.tool && (cur.key || null) === key) ? { kind: 'select', key: null, rot: 0 } : { kind: d.tool, key, rot: 0 };
+        const rot = BH.rot(cur.rot);                 // 朝向跟著玩家走：換建築種類、放下工具再拿起來都不歸零
+        app.tool = (cur.kind === d.tool && (cur.key || null) === key) ? { kind: 'select', key: null, rot } : { kind: d.tool, key, rot };
         Bus.emit('ui:tool', app.tool);
         break;
       }
