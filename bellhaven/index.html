@@ -6,7 +6,7 @@
 <title>Bellhaven　鐘樓下的第一盞燈</title>
 <style>
 html, body { height: 100%; margin: 0; background: #14110f; overflow: hidden; }
-#view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; image-rendering: pixelated; outline: none; }
+#view { touch-action: none; -webkit-touch-callout: none; position: absolute; inset: 0; width: 100%; height: 100%; display: block; image-rendering: pixelated; outline: none; }
 #ui { position: absolute; inset: 0; pointer-events: none; }
 /* ui.css — Bellhaven 的 DOM 介面。深色木質底、羊皮紙色文字；所有字級都跟著 --ts（文字縮放）走。 */
 #ui {
@@ -455,6 +455,80 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
 .bh-alertbox.open .bh-alerts { flex: 0 1 auto; min-height: 0; overflow-y: auto; pointer-events: auto; scrollbar-width: thin; }
 .bh-alcap.m { top: auto; bottom: 6px; left: 50%; transform: translateX(-50%); white-space: nowrap; color: var(--dim); background: #18110d; z-index: 1; }
 
+/* 城誌 */
+.ch-open.news,.ch-tabs button[aria-pressed=true] { color:#fff2be; border-color:var(--gold); box-shadow:inset 0 -3px #cd9345; }
+.bh-modal.ch-modal { width:min(62em,100%); height:min(46em,100%); }
+.ch-modal .bh-mhead span { margin-left:auto; font-size:.84em; color:var(--gold); }
+.ch-modal .bh-mfoot span { margin-right:auto; color:#f6dfaf; }
+.ch-tabs { display:flex; flex-wrap:wrap; gap:.3em; padding:.65em 1em; background:#1e150f; }
+.ch-tabs button { flex:1; padding:.35em .45em; }
+.ch-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(20em,100%),1fr)); gap:.65em; margin:.7em 0; }
+.ch-modal .bh-mbody { line-height:1.65; background:linear-gradient(125deg,#49342166,transparent 65%); }
+.ch-modal h3,.ch-card b { color:var(--gold); letter-spacing:.06em; }
+.ch-modal h3 { margin:.8em 0 .3em; font-size:1.1em; }
+.ch-card { background:#20150fa6; border:1px solid var(--line); border-left:3px solid #a47747; padding:.75em 1em; }
+.ch-card div { color:#e6cfaf; }
+.ch-modal .bh-mbody .bh-btn { margin:.4em .4em .1em 0; padding:.32em .8em; white-space:normal; }
+.ch-row { padding:.4em 0; border-bottom:1px dotted var(--line); }
+.ch-card progress { display:block; width:100%; height:.55em; margin:.6em 0; accent-color:var(--good); }
+@media(max-width:600px){
+ .ch-modal .bh-mhead { flex-wrap:wrap; gap:.3em; font-size:1em; }
+ .ch-tabs { gap:.15em; padding:.3em; }
+ .ch-tabs button { padding:.35em; }
+ .ch-modal .bh-mfoot { font-size:.88em; }
+}
+
+/* 觸控地圖與可捲動的面板分開，保留瀏覽器的原生捲動 */
+.bh-touch { -webkit-text-size-adjust:100%; }
+.bh-touch button, .bh-touch [data-act] { touch-action:manipulation; }
+.bh-touch input { font-size:16px; }
+.bh-touchtools { position:absolute; right:8px; top:calc(var(--toph) + 14px); display:flex; gap:5px; pointer-events:auto; }
+.bh-touchtools button { padding:0 .85em; min-height:42px; color:#fff1cf; background:#473122; }
+.bh-touch .bh-build { touch-action:pan-x; overscroll-behavior-x:contain; }
+.bh-touch .bh-overlay { padding:6px; }
+.bh-touch .bh-mbody, .bh-touch .bh-sbody { overscroll-behavior:contain; }
+.bh-touch .bh-modal .bh-btn { min-height:36px; }
+.bh-touch .bh-mfoot { padding:.4em .7em; }
+.bh-touch .bh-mhead { flex-wrap:wrap; padding:.45em .7em; gap:.25em; }
+.bh-touch .bh-top { gap:3px; }
+.bh-touch .bh-plate { padding:.18em .35em; gap:.3em; }
+.bh-touch .bh-chip { padding:.2em; }
+.bh-touch .bh-spd { min-height:36px; min-width:38px; }
+.bh-touch .bh-spd kbd { display:none; }
+.bh-touch .bh-bgroup > span { display:none; }
+.bh-touch .bh-tool .bh-big { width:24px; height:24px; }
+.bh-touch .bh-logbtn, .bh-touch .bh-alerthead, .bh-touch .bh-phead { min-height:32px; }
+.bh-touch .bh-res { max-width:100%; flex-wrap:wrap; justify-content:center; }
+.bh-touch .bh-popover { overflow:auto; max-height:55vh; }
+.bh-touch .bh-left[class*=cov-] { z-index:4; }
+.bh-touch .bh-hint { width:max-content; max-width:85vw; }
+@media (max-width:699px) {
+  .bh-touch .bh-topwrap { left:4px; right:4px; top:4px; }
+  .bh-touch .bh-plate { min-height:2.15em; }
+  .bh-touch .bh-top { font-size:min(1em,3.6vw); }
+  .bh-touch .bh-ctl { flex:1 0 100%; justify-content:center; }
+  .bh-touch .bh-popover { position:fixed; left:6px !important; right:6px; top:calc(var(--toph) + 4px); max-width:none; }
+  .bh-touch .bh-side { width:min(23em,calc(100% - 16px)); max-height:min(47vh,calc(100% - var(--toph) - var(--sideb) - 14px)); }
+  .bh-touch .bh-left[class*=cov-] { width:calc(100% - 16px); }
+  .bh-touch .bh-left[class*=cov-] > .bh-panel { width:100%; }
+  .bh-touch .bh-qgrid { grid-template-columns:minmax(0,1fr); }
+  .bh-touch .bh-mbody { padding:.6em; }
+  .bh-touch .ch-tabs button { white-space:nowrap; min-width:3em; }
+  .bh-touch .bh-mfoot .bh-btn { padding:.4em .6em; white-space:normal; flex-shrink:0; }
+}
+@media (max-height:500px) {
+  .bh-touch .bh-titlebox { padding:.3em; }
+  .bh-touch .bh-tmenu { margin-top:.65em; }
+  .bh-touch .bh-top { justify-content:center; font-size:12px; }
+  .bh-touch .bh-tool .c { display:none; }
+  .bh-touch .bh-bottom { bottom:3px; }
+  .bh-touch .bh-topwrap { top:3px; left:4px; right:4px; }
+  .bh-touch .bh-date .bh-sep, .bh-touch .bh-date i, .bh-touch .bh-chip .bh-caret { display:none; }
+  .bh-touch .bh-plate { gap:3px; }
+  .bh-touch .bh-spd { min-width:36px; padding:.2em; }
+  .bh-touch .ch-tabs { padding:.25em; }
+}
+
 </style>
 </head>
 <body>
@@ -545,7 +619,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
   const BH = globalThis.BH = globalThis.BH || {};
   const D = BH.Data = {};
 
-  D.VERSION = 'v0.04';
+  D.VERSION = 'v0.14';
   D.TITLE = 'Bellhaven';
   D.SUBTITLE = '鐘樓下的第一盞燈';
   D.SAVE_KEY = 'bellhaven.save.v1';
@@ -2445,6 +2519,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     RT.delete(state);
     I.rt(state);
     if (BH.Path) BH.Path.invalidate(state);
+    BH.Crown.init(state);
     return state;
   };
   S.building = (state, id) => (id ? I.rt(state).b.get(id) : null) || null;
@@ -2579,6 +2654,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     I.upgrade(state);                               // v0.03 的欄位與沉鐘水渠入口（在 spawnFounders 之後：居民的 id 與 v0.02 相同）
     I.mapChanged(state);
     I.log(state, 'info', '十二個人帶著三天口糧和一車木材，在沒有鐘舌的舊鐘樓下升起了火。', state.map.landmarks.camp.x, state.map.landmarks.camp.y);
+    BH.Crown.init(state);
     I.slow(state, 0);
     return state;
   };
@@ -2620,6 +2696,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     I.updateBridge(state, dt);                      // 斷橋、店與師徒、爐龍、相簿（v0.04）
     I.updateTown4(state, dt);
     I.updateAlbum(state);
+    if(dt) BH.Crown.tick(state,dt);
     if (sec % 2 === 0) { I.sweepClear(state); I.plan(state); }
     if (sec % 5 === 0 || dt === 0) { I.assignHomes(state); I.fillJobs(state); I.checkGoals(state); I.checkWishes(state); I.syncHouseholds(state); }
     if (sec % 2 === 1 || dt === 0) I.updateStatuses(state);
@@ -3125,7 +3202,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
         case 'belltower': b.lit = night; break;
         case 'tent': b.lit = night && nIn > 0 && awakeHour; b.warm = false; break;
         case 'house': {
-          if (b.stone) { b.warm = cold; b.lit = night && nIn > 0 && (awakeHour || b.warm); b.smoke = nIn > 0 && Tm.hour >= 18 && Tm.hour < 22; break; }   // 暖石（v0.03）：不必燒柴就是暖的
+          if (b.stone || state.crown.warmUntil > Tm.tick) { b.warm = cold; b.lit = night && nIn > 0 && (awakeHour || b.warm); b.smoke = nIn > 0 && Tm.hour >= 18 && Tm.hour < 22; break; }   // 暖石（v0.03）：不必燒柴就是暖的
           if (cold && b.residents.length) {
             if (b.fuel <= 0 && I.avail(b, 'firewood') >= 1) {
               I.consume(state, b, 'firewood', 1);
@@ -3148,7 +3225,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
   };
   function growFarm(state, b, dt) {
     if (state.time.season === 3 || !b.farm) return;
-    const rate = dt / (BAL.FARM_GROW_DAYS * D.TIME.DAY_SECONDS) * (state.time.season === 0 ? 1.15 : 1);
+    const rate = (state.crown.bloomUntil > state.time.tick ? 1.65 : 1) * dt / (BAL.FARM_GROW_DAYS * D.TIME.DAY_SECONDS) * (state.time.season === 0 ? 1.15 : 1);
     for (const t of b.farm.tiles) {
       if (t.stage === 2 || t.stage === 3) {
         t.grow = Math.round((t.grow + rate) * 1e6) / 1e6;
@@ -4166,6 +4243,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
       p.cold = Math.max(0, Math.min(1, p.cold + dc * hrs));
       if (p.cold >= 0.6 && p.sickT <= 0) p.coldT += hrs / 24; else p.coldT = Math.max(0, p.coldT - 0.5 * hrs / 24);
       if (p.sickT > 0) {
+        if (state.crown.healUntil > state.time.tick) p.sickT=Math.max(0,p.sickT-dt);
         // 病倒：有暖源（或天氣不冷）又不餓才會好
         const warmOk = base === 0 || (inB && inB.warm) || nearFire;
         const inClinic = inB && inB.key === 'clinic' && inB.state === 'done';
@@ -4260,7 +4338,8 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
   }
   function moveStep(state, p) {
     const path = p.path;
-    let budget = BAL.WALK_SPEED * p.spd * Math.max(0.4, P.speedAt(state, p.x, p.y)) * TICK;
+    const lantern = state.crown.lamps && state.time.night > 0.25 && state.map.road[Math.floor(p.y)*state.map.w + Math.floor(p.x)];
+    let budget = (lantern ? 1.35 : 1) * BAL.WALK_SPEED * p.spd * Math.max(0.4, P.speedAt(state, p.x, p.y)) * TICK;
     while (budget > 0 && path.length) {
       const n = path[0];
       if (!P.walkable(state, n.x, n.y)) {
@@ -5542,6 +5621,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     const n = Math.min(room, R.pick(state, Tm.season === 3 ? [1, 2, 2, 3, 3] : [2, 2, 3, 3, 3, 4]));
     const tent = I.tent(state);
     const r = I.spawnMigrants(state, n, tent);
+    BH.Crown.settle(state,r);
     state.stats.arrived += n;
     state.stats.arrivedHouseholds = (state.stats.arrivedHouseholds || 0) + 1;
     for (const id of r.ids) S.person(state, id).arrSeen = state.stats.arrivedHouseholds;
@@ -6015,6 +6095,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
       banner: 0, pack: 0, arrivedDay: state.time.day, leaving: false, idleDays: 0, mealDay: -9, ateGood: '', blk: '', trapT: -999,
       away: 0, busyDay: state.time.day, warnDay: -9, noInnDays: 0, sack: null,
     };
+    if (BH.Forest) BH.Forest.hero(p);
     state.adventurers.push(p);
     I.rt(state).p.set(p.id, p);
     return p;
@@ -6373,6 +6454,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
   };
   // 能不能發委託（不看種類與隊伍）
   I.questBoardOk = function (state) {
+    if (state.forest && state.forest.run) return { ok: false, reason: "隊伍正在低語森林遠征", inn: null };
     const inn = state.buildings.find(b => b.key === 'inn' && b.state === 'done' && !b.unreach);
     { const sl0 = I.sluice(state); if (I.bridgeCut(state) && sl0 && (sl0.unreach || (!inn && state.buildings.some(b => b.key === 'inn' && b.state === 'done')))) return { ok: false, reason: '橋斷了，隊伍過不去', inn: inn || null }; }      // v0.04
     if (!inn) return { ok: false, reason: state.buildings.some(b => b.key === 'inn' && b.state === 'done') ? '驛站走不到，先把路打通' : '沒有完工的驛站', inn: null };
@@ -7008,6 +7090,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
       const txt = `${D.QUESTS[q.type].name}：${resTxt}` + (p.wound ? `，自己${A.WOUNDS[p.wound]}` : '');
       p.trips.push({ day: state.time.day, questId: q.id, type: q.type, result: q.result, text: txt });
       if (p.trips.length > 8) p.trips.shift();
+      if (BH.Forest && !q.turned) BH.Forest.gain(state, p, full ? 25 : 8);
       if (full) p.skill = Math.min(3, p.skill + 1);
       if (!q.turned) I.moodAdd(state, p, full ? M.questBack : M.questRetreat, full ? '遠征平安走完了' : '遠征中途撤退');
       if (part) I.moodAdd(state, p, M.bellPart, `找回了${part.name}`);
@@ -7117,6 +7200,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
   I.pname = (state, id) => { const p = S.person(state, id); return p ? p.name : '領隊'; };
   // 在渠裡：畫面上看不到人，想法跟著進度更新
   H.delve = function (state, p, t) {
+    if (p.away === 2 && state.forest && state.forest.run) { I.waitFor(p, t, 2, "idle"); return; }
     const q = I.questActive(state);
     if (!q || q.state !== 'inside' || q.members.indexOf(p.id) < 0) { p.inside = 0; p.away = 0; I.endTask(p); if (!P.walkable(state, p.x, p.y)) I.unstick(state, p); return; }
     const r = q.route[Math.min(q.seg, q.route.length - 1)], e = encOf(r.enc);
@@ -7363,7 +7447,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
       if (p.sack) for (const s of p.sack) { if (!isInt(s.n) || s.n <= 0 || !D.GOODS[s.good]) bad(`${p.name}行囊裡的貨不對`); else total[s.good] = (total[s.good] || 0) + s.n; }
       if (p.task && p.task.haul) { const h = rt.hl.get(p.task.haul); if (!h) bad(`${p.name}的工作指向不存在的搬運單 #${p.task.haul}`); else if (h.carrier !== p.id) bad(`${p.name}的工作指向搬運單 #${h.id}，但搬運者是 #${h.carrier}`); }
       if (p.task && p.task.b && !rt.b.get(p.task.b)) bad(`${p.name}的工作指向不存在的建築 #${p.task.b}`);
-      if (p.away && !(aq && aq.state === 'inside' && aq.members.indexOf(p.id) >= 0)) bad(`${p.name}記著在水渠裡，卻沒有進行中的遠征`);
+      if (p.away && !(p.away === 2 && state.forest && state.forest.run && state.forest.run.ids.includes(p.id)) && !(aq && aq.state === 'inside' && aq.members.indexOf(p.id) >= 0)) bad(`${p.name}記著在水渠裡，卻沒有進行中的遠征`);
     }
     for (const t of state.parties) for (const id of t.members) { const p = rt.p.get(id); if (!p || p.kind !== 'adv') bad(`${t.name}的成員 #${id} 不存在`); else if (p.partyId !== t.id) bad(`${t.name}的成員${p.name}屬於別的隊伍`); }
     for (const b of state.buildings) {
@@ -10280,6 +10364,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
 
   function healText(state, p) {
     if (!p.wound) return '';
+    if (p.away === 2) return '還在低語森林裡，回來才能養傷';
     if (p.away) return '還在沉鐘水渠裡，出來才能養傷';
     const hr = I.healRate(state, p);
     const eta = I.healEta(state, p, hr.rate);
@@ -10300,7 +10385,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     const q = I.questActive(state);
     const family = [];
     if (t) for (const id of t.members) { if (id === p.id) continue; const m = S.person(state, id); if (m) family.push({ id: m.id, name: m.name, relation: t.leader === m.id ? '領隊' : '隊友', age: m.age }); }
-    let questText = '';
+    let questText = p.away === 2 ? '低語森林遠征中' : '';
     if (q && q.partyId === p.partyId) {
       const on = q.members.indexOf(p.id) >= 0;
       questText = `「${D.QUESTS[q.type].name}」${STATE_TEXT[q.state]}` + (q.state === 'prep' ? `：${I.kitMissingText(state, q) || '補給快齊了'}` : q.state === 'inside' ? `（第 ${Math.min(q.seg + 1, q.route.length)}／${q.route.length} 段）` : '') + (q.state !== 'prep' && q.state !== 'muster' && !on ? '；自己留下沒去' : '');
@@ -10308,7 +10393,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     const status = p.status;
     return {
       kind: 'adv', id: p.id, name: p.name, age: p.age, stage: p.stage, stageName: '冒險者',
-      job: p.job, jobName: cd.name, jobDesc: cd.desc, cls: p.cls, clsName: cd.name, clsDesc: cd.desc,
+      job: p.job, jobName: p.level ? (p.rank || cd.name) + ' Lv.' + p.level : cd.name, jobDesc: cd.desc, cls: p.cls, clsName: cd.name, clsDesc: cd.desc,
       homeId: p.homeId, homeName: home ? '驛站' : '營火邊（露宿）', workId: 0, workName: '', householdId: 0, householdName: t ? t.name : '',
       partyId: p.partyId, partyName: t ? t.name : '', partyColor: t ? t.color : 0, isLeader: !!t && t.leader === p.id,
       family,
@@ -11086,7 +11171,28 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     if (s.bell !== undefined && (!isObj(s.bell) || !isNum(s.bell.parts) || s.bell.parts < 0 || s.bell.parts > D.BELL_PARTS.length || !Array.isArray(s.bell.days))) return false;
     if (s.stats.exp !== undefined && (!isObj(s.stats.exp) || !isNum(s.stats.exp.posted) || !isNum(s.stats.exp.returned) || !isNum(s.stats.exp.arrived) || !isObj(s.stats.exp.loot))) return false;
     for (const b of s.buildings) { if (b.guests !== undefined && !Array.isArray(b.guests)) return false; if (b.patients !== undefined && !Array.isArray(b.patients)) return false; }
-    return complete4(s);
+    return complete4(s) && complete14(s);
+  }
+  function complete14(s) {
+    const c=s.crown,f=s.forest;
+    if(c===undefined && f===undefined)return true;
+    const count=(n,max=Number.MAX_SAFE_INTEGER)=>Number.isInteger(n)&&n>=0&&n<=max;
+    if(!isObj(c)||!isObj(f)||!count(c.era,4)||!count(c.wonder,3)||!count(c.work,180)||
+       !count(c.gold)||!count(c.mana,30)||!count(c.visits)||!count(c.cast)||!count(c.nextSky)||
+       !isObj(c.orders)||!isObj(c.commerce)||!Array.isArray(c.commerce.log)||
+       !Array.isArray(c.history)||!c.history.every(h=>isObj(h)&&typeof h.text==='string')||
+       !Array.isArray(c.festivals)||!c.festivals.every(i=>count(i,3))||
+       !Array.isArray(c.families)||!c.families.every(h=>isObj(h)&&Object.hasOwn(BH.Crown.clans,h.origin)))return false;
+    if(c.sky&&!count(c.sky.kind,2))return false;
+    if(c.invite&&!Object.hasOwn(BH.Crown.clans,c.invite))return false;
+    const a=c.cart;
+    if(a&&(!Object.hasOwn(BH.Crown.routes,a.key)||!['out','back'].includes(a.phase)||
+       !isNum(a.x)||!isNum(a.y)||!count(a.wait)||!Array.isArray(a.route)||
+       !a.route.every(p=>p&&isNum(p.x)&&isNum(p.y))))return false;
+    if(!count(f.depth,3)||!!f.cleared!==(f.depth===3)||!count(f.chest,3)||
+       (f.chest&&!Array.isArray(f.winners))||(f.round!==undefined&&!count(f.round)))return false;
+    if(f.run&&(!Array.isArray(f.run.ids)||!count(f.run.left)||!isNum(f.run.risk)||f.cleared||f.chest))return false;
+    return true;
   }
   // v0.04 的欄位：同樣是舊存檔沒有就由讀檔補上，有的話形狀要對
   function complete4(s) {
@@ -11128,6 +11234,540 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
       if (!s || Number(s.v) !== FORMAT) return null;
       return { version: s.version, seed: s.seed, day: s.time.day, dayLabel: BH.Sim._.dayLabel(s), pop: s.people.length };
     } catch (e) { return null; }
+  };
+})();
+
+</script>
+<script>
+// ═══ forest.js ═══
+// 低語森林與冒險者養成。遠征只保存隊員編號，讀檔時沿用出發時的風險。
+(function () {
+  'use strict';
+  const BH = globalThis.BH, I = BH.Sim._;
+  const jobs = {
+    guard: ['誓約騎士', '盾牆'], scout: ['巡林使', '辨跡'],
+    herbalist: ['靈藥師', '解毒'], sluicer: ['機關師', '拆陷阱']
+  };
+  const layers = [
+    ['霧苔小徑', '循著白鹿的足跡穿過迷霧。', 'scout', 30],
+    ['棘刺遺跡', '藤蔓下藏著獵人的連環弩。', 'sluicer', 49],
+    ['古樹之心', '首領「荊冠鹿王」正守著最後一只寶箱。', 'guard', 75]
+  ];
+  const need = p => 20 * p.level;
+  function hero(p) {
+    if (!p.level) Object.assign(p, { level: 1 + (p.skill || 0), xp: 0, rank: '', talent: 'class', relic: 0 });
+    return p;
+  }
+  function init(s) {
+    if (!s.forest) s.forest = { depth: 0, cleared: false, run: null, chest: 0, report: '' };
+    s.adventurers.forEach(hero);
+    return s.forest;
+  }
+  function gain(s, p, n) {
+    hero(p);
+    p.xp += n;
+    while (p.xp >= need(p)) {
+      p.xp -= need(p);
+      p.level++;
+      I.remember(s, p, '升到 ' + p.level + ' 級了。');
+    }
+  }
+  function candidates(s) {
+    return s.adventurers.filter(p => !p.leaving && !p.away && !p.wound && !p.carry &&
+      p.hunger < 1 && p.task?.kind !== 'stranded').slice(0, 4);
+  }
+  function risk(s, team) {
+    const layer = layers[s.forest.depth];
+    let value = layer[3] + 16 * (s.forest.round || 0) - (s.crown.wardUntil > s.time.tick ? 15 : 0);
+    for (const p of team) {
+      const gear = p.shopGear || {};
+      value -= 2 * p.level + (p.rank ? 5 : 0) + 3 * p.relic +
+        2 * ((gear.weapon || 0) + (gear.magic || 0)) + (gear.potion ? 6 : 0);
+      if (p.talent === 'class') value -= p.cls === layer[2] ? 10 : p.cls === 'herbalist' ? 5 : 3;
+    }
+    return Math.min(90, Math.max(0, value));
+  }
+  const fail = reason => ({ ok: false, reason });
+  const ok = reason => ({ ok: true, reason });
+  function act(s, key) {
+    const f = init(s);
+    if (f.run || I.questActive(s)) return fail('請等遠征隊回來。');
+    if (key === 'forest_again' && f.cleared && !f.chest) {
+      f.round = (f.round || 0) + 1;
+      f.depth = 0; f.cleared = false;
+      f.report = '鹿王留下的腳印通往更深的霧裡。';
+      return ok(f.report);
+    }
+    if (key === 'forest_gold' || key === 'forest_relic') {
+      if (!f.chest) return fail('沒有待開的寶箱。');
+      const n = f.chest + (f.round || 0);
+      if (key === 'forest_gold') {
+        s.crown.gold += 15 * n;
+        f.report = '寶箱裡有 ' + 15 * n + ' 金幣。';
+      } else {
+        const members = s.adventurers.filter(p => f.winners.includes(p.id));
+        if (!members.length) return fail('隊員已離開，請領取金幣。');
+        for (const p of members) p.relic++;
+        s.crown.mana = Math.min(30, s.crown.mana + 5);
+        f.report = '出征隊員各裝上了一枚森靈徽章，恢復了魔力。';
+      }
+      f.chest = 0;
+      return ok(f.report);
+    }
+    const match = /^forest_(rank|swap)_(\d+)$/.exec(key);
+    if (match) {
+      const p = s.adventurers.find(a => a.id === +match[2] && !a.leaving);
+      if (!p || p.level < 2) return fail('需達到 2 級。');
+      if (match[1] === 'rank') {
+        if (p.rank) return fail('已進階。');
+        p.rank = jobs[p.cls][0];
+        I.remember(s, p, '進階為' + p.rank + '。');
+        return ok(p.name + '成為了' + p.rank + '。');
+      }
+      if (!p.rank) return fail('請先進階。');
+      p.talent = p.talent === 'class' ? 'gold' : 'class';
+      return ok('已更換技能。');
+    }
+    if (key !== 'forest_go' || f.cleared || f.chest) return fail('目前無法出發。');
+    const team = candidates(s);
+    if (!team.length) return fail('需要至少一位健康且空手的冒險者。');
+    f.run = { ids: team.map(p => p.id), risk: risk(s, team), left: 20 + 10 * f.depth };
+    for (const p of team) {
+      if (p.shopGear?.potion > 0) p.shopGear.potion--;
+      I.abortTask(s, p);
+      p.inside = I.tent(s)?.id || 0;
+      p.away = 2;
+      p.task = { kind: 'delve', ph: 0, t: 0 };
+      p.busyDay = s.time.day;
+      I.th(p, '探索低語森林', layers[f.depth][1], '回河谷報告');
+    }
+    return ok('隊伍出發了。');
+  }
+  function tick(s, dt) {
+    const f = s.forest, r = f?.run;
+    if (!r || (r.left -= dt) > 0) return;
+    const team = s.adventurers.filter(p => r.ids.includes(p.id));
+    f.run = null;
+    for (const p of team) {
+      p.away = p.inside = 0;
+      p.busyDay = s.time.day;
+      I.endTask(p);
+      if (!BH.Path.walkable(s, p.x, p.y)) I.unstick(s, p);
+    }
+    if (!team.length) { f.report = '隊伍解散了。'; return; }
+    const lost = BH.RNG.chance(s, r.risk / 100);
+    const xp = lost ? 12 : 25 + f.depth * 10;
+    if (lost) {
+      const p = BH.RNG.pick(s, team);
+      I.setWound(p, 1);
+      f.report = p.name + '受了輕傷，隊伍撤退。';
+    } else {
+      const gold = 5 * team.filter(p => p.talent === 'gold').length;
+      s.crown.gold += gold;
+      f.depth++;
+      f.cleared = f.depth === layers.length;
+      f.winners = r.ids;
+      f.chest = f.depth;
+      f.report = (f.cleared ? '擊敗荊冠鹿王！' : '通過了' + layers[f.depth - 1][0] + '。') +
+        (gold ? '拾得 ' + gold + ' 金幣。' : '');
+    }
+    f.report += '每人獲得 ' + xp + ' 經驗。';
+    for (const p of team) {
+      gain(s, p, xp);
+      I.remember(s, p, f.report);
+    }
+    I.log(s, lost ? 'bad' : 'good', '低語森林・' + f.report);
+  }
+  function html(s, { btn, esc }) {
+    const f = init(s), busy = !!I.questActive(s), team = candidates(s);
+    const layer = layers[f.depth];
+    let out = '<div class="ch-card"><b>低語森林　' + f.depth + ' / 3</b>';
+    if (f.round) out += ' · 重返第 ' + f.round + ' 輪（基礎風險 +' + (16*f.round) + '%，最高 90%）';
+    if (f.cleared) {
+      out += '<p>荊冠鹿王已伏，林間重現晨光。</p>';
+      if (!f.chest) out += btn('forest_again','重返深霧 · 每輪風險 +16%，每箱多 15 金',busy);
+    }
+    else out += '<p>' + layer[0] + ' · ' + layer[1] + '</p>';
+    if (f.run) out += '<p>遠征中 · 尚餘 ' + Math.ceil(f.run.left) + ' 秒 · 撤退風險 ' + f.run.risk + '%</p>';
+    else {
+      if (f.report) out += '<p>' + esc(f.report) + '</p>';
+      if (f.chest) {
+        out += '<p>森林寶箱 · 擇一領取。徽章讓每人降低 3% 風險。</p><div class="ch-row">' +
+          btn('forest_gold', '領取 ' + (f.chest + (f.round || 0)) * 15 + ' 金幣', busy) +
+          btn('forest_relic', '全隊徽章與魔力 +5', busy || !s.adventurers.some(p => f.winners.includes(p.id))) + '</div>';
+      } else if (!f.cleared) {
+        out += '<p>' + (busy ? '水渠委託進行中。' : team.length ?
+          team.map(p => esc(p.given)).join('、') + ' · 撤退風險 ' + risk(s, team) + '%。每人自動使用一瓶持有的藥劑。' :
+          '等待健康、空手的冒險者抵達。') + '</p>' +
+          btn('forest_go', (f.depth === 2 ? '挑戰首領' : '深入森林') + ' · ' + (20 + 10 * f.depth) + ' 秒', busy || !team.length);
+      }
+    }
+    out += '</div><h3>冒險者養成</h3><p>水渠與森林遠征都能累積經驗。2 級可進階，降低 5% 森林風險並解鎖拾金術。</p><div class="ch-grid">';
+    for (const p of s.adventurers) {
+      if (p.leaving) continue;
+      const [rank, talent] = jobs[p.cls], gold = p.talent === 'gold';
+      out += '<div class="ch-card"><b>' + esc(p.name) + ' · ' + esc(p.rank || BH.Data.ADV.CLASSES[p.cls].name) +
+        '</b><p>等級 ' + p.level + ' · 經驗 ' + p.xp + ' / ' + need(p) + ' · 徽章 ' + p.relic +
+        '</p><p>獵弓 ' + (p.shopGear?.weapon || 0) + ' · 護符 ' + (p.shopGear?.magic || 0) + ' · 藥劑 ' + (p.shopGear?.potion || 0) + '</p><p>技能 · ' + (gold ? '拾金術（成功 +5 金幣）' : talent + '（降低森林風險）') + '</p>' +
+        (p.rank ? btn('forest_swap_' + p.id, '裝備' + (gold ? talent : '拾金術'), busy || !!f.run) :
+          btn('forest_rank_' + p.id, '進階為' + rank, busy || !!f.run || p.level < 2)) + '</div>';
+    }
+    return out + '</div>';
+  }
+  BH.Forest = { init, tick, act, html, hero, gain };
+})();
+
+</script>
+<script>
+// ═══ commerce.js ═══
+// 商會將店契保留在城鎮，原址拆除時停業，重建後可以遷入。
+(function () {
+  'use strict';
+  const BH = globalThis.BH, I = BH.Sim._;
+  const shops = [
+    { id:'inn', name:'旅館', host:'inn', item:'暖床', price:2, color:'#336e89', icon:[0,16,23,31,17], branches:['通鋪','暖爐套房'] },
+    { id:'pub', name:'酒館', host:'kitchen', item:'蜂蜜酒', price:2, color:'#a34930', icon:[30,23,21,23,30], branches:['長桌','吟遊詩席'] },
+    { id:'smith', name:'鐵匠鋪', host:'warehouse', item:'獵弓', gear:'weapon', good:'log', price:5, color:'#70555a', icon:[1,2,20,8,20], branches:['學徒工坊','大師鍛坊'] },
+    { id:'magic', name:'魔法店', host:'market', item:'護符', gear:'magic', good:'mana', price:5, color:'#794896', icon:[4,14,31,14,4], branches:['符紙屋','星晶塔'] },
+    { id:'lab', name:'鍊金工坊', host:'clinic', item:'藥劑', gear:'potion', good:'forage', price:4, color:'#287469', icon:[14,4,14,31,14], branches:['草藥園','蒸餾室'] }
+  ];
+  const book = s => s.crown.commerce;
+  const host = (s,d) => s.buildings.find(b => b.key === d.host && b.state === 'done' && !b.paused && !b.unreach);
+  const active = (s,d) => book(s)[d.id].open && host(s,d);
+  const price = (d,t) => d.price + (t.branch === 'fine' ? 2 : 0);
+  const batch = (s,d,t) => 2 + (t.branch === 'bulk' ? 2 : 0) +
+    ((d.id === 'smith' && s.crown.dwarf) || (d.id === 'lab' && s.crown.elf) ? 1 : 0);
+  function init(s) {
+    const c = s.crown.commerce ||= { elapsed:0, income:0, log:[] };
+    for (const d of shops) c[d.id] ||= { open:false, stock:0, sales:0, branch:'' };
+    for (const p of s.adventurers) {
+      p.shopGear ||= { weapon:0, magic:0, potion:0 };
+      p.purse ??= 16;
+      if (p.purseDay !== s.time.day) {
+        if (p.purseDay != null) p.purse = Math.min(24, p.purse + 10);
+        p.purseDay = s.time.day;
+        p.visits = {};
+      }
+    }
+  }
+  function tick(s,dt) {
+    init(s);
+    const c = book(s);
+    c.elapsed += dt;
+    if (c.elapsed < 30) return;
+    c.elapsed %= 30;
+    const outlets = shops.filter(d => active(s,d));
+    for (const p of s.adventurers) {
+      if (p.away || p.leaving || ['march','delve','homecome','bellhaul'].includes(p.task?.kind)) continue;
+      for (const d of outlets) {
+        const t = c[d.id], cost = price(d,t), fine = t.branch === 'fine';
+        if (p.purse < cost) continue;
+        if (d.gear) {
+          const level = fine ? 2 : 1;
+          if (!t.stock || p.shopGear[d.gear] >= level) continue;
+          t.stock--;
+          p.shopGear[d.gear] = level;
+        } else {
+          if ((p.visits[d.id] || 0) >= (t.branch === 'bulk' ? 2 : 1)) continue;
+          p.visits[d.id] = (p.visits[d.id] || 0) + 1;
+          I.moodAdd(s,p,fine ? 4 : 2,d.name + '・' + d.item);
+          if (d.id === 'inn') p.cold = Math.max(0,p.cold - 0.3);
+        }
+        p.purse -= cost;
+        t.sales++;
+        const revenue = cost + (s.crown.legacy ? 1 : 0);
+        s.crown.gold += revenue;
+        c.income += revenue;
+        c.log.unshift(p.name + '・' + d.item + ' ＋' + revenue + ' 金');
+        c.log.length = Math.min(5,c.log.length);
+        break;
+      }
+    }
+  }
+  // 報價與成交走同一份檢查，原料只取尚未預約搬運的庫存。
+  function order(s,d,op,commit) {
+    const t = book(s)[d.id], r = s.crown;
+    if (!host(s,d)) return '需有可通行且運作中的' + BH.Data.BUILDINGS[d.host].name;
+    if (op === 'open') {
+      if (t.open) return '已開業';
+      if (r.gold < 6) return '開店需要 6 金';
+      if (commit) { r.gold -= 6; t.open = true; }
+    } else if (!t.open) return '請先開業';
+    else if (op === 'craft' && d.gear) {
+      const mana = d.good === 'mana';
+      const b = !mana && s.buildings.find(b => !b.unreach && I.offers(b,d.good,false) && I.avail(b,d.good) >= 1);
+      if (mana ? !(r.mana >= 1) : !b) return mana ? '魔力不足' : '缺少可用的' + BH.Data.GOODS[d.good].name;
+      if (commit) {
+        if (mana) r.mana--; else I.consume(s,b,d.good,1);
+        t.stock += batch(s,d,t);
+      }
+    } else if (op === 'bulk' || op === 'fine') {
+      if (t.branch) return '已完成升級';
+      if (r.gold < 12) return '升級需要 12 金';
+      if (commit) { r.gold -= 12; t.branch = op; }
+    } else return '未知交易';
+    return '';
+  }
+  function act(s,key) {
+    const d = shops.find(d => ['open','craft','bulk','fine'].some(op => key === op + '_' + d.id));
+    const reason = d ? order(s,d,key.split('_')[0],true) : '未知交易';
+    return { ok:!reason, reason };
+  }
+  function html(s,{btn,esc}) {
+    const c = book(s);
+    const cards = shops.map(d => {
+      const t = c[d.id], building = BH.Data.BUILDINGS[d.host].name;
+      const button = (op,text) => btn(op + '_' + d.id,text,!!order(s,d,op,false));
+      const bulk = d.gear ? '每批多 2 件' : '每日可買兩次';
+      const fine = !d.gear ? '心情＋4' : d.id === 'lab' ? '每瓶兩次' : '裝備等級 2';
+      const branch = t.branch === 'fine' ? d.branches[1] : t.branch ? d.branches[0] : '';
+      let body = !host(s,d) ? '等待' + building + '完工並恢復通行、營運' : !t.open ? button('open','開業 6 金') : '';
+      if (active(s,d)) {
+        if (d.gear) {
+          const mat = d.good === 'mana' ? '魔力' : BH.Data.GOODS[d.good].name;
+          body += '庫存 ' + t.stock + ' ' + button('craft',mat + ' 1 → 製作 ' + batch(s,d,t) + ' 件') + (order(s,d,'craft',false) || '');
+        } else body += (d.id === 'inn' ? '驅寒・' : '') + '心情＋' + (t.branch === 'fine' ? 4 : 2);
+        if (!branch) body += '<div>永久擇一・各 12 金</div>' + button('bulk',d.branches[0] + ' · ' + bulk) + button('fine',d.branches[1] + ' · ' + fine + '，加價 2 金');
+        else if (t.branch === 'bulk') body += '<div>' + bulk + '</div>';
+        else if (d.gear) body += '<div>' + fine + '</div>';
+      }
+      return '<section class="ch-card"><b>' + d.name + ' · ' + (branch || building + '附設') + '</b><div>' + d.item + ' ' + price(d,t) + ' 金／已售 ' + t.sales + '</div>' + body + '</section>';
+    });
+    const wallets = s.adventurers.map(p => esc(p.name) + ' ' + (p.purse ?? 16) + ' 金').join('、');
+    return '<div class="ch-card">營業 ' + count(s) + '／5 · 累計收入 ' + c.income + ' 金<br>在鎮冒險者每 30 秒選購一項，每日補充 10 金，最多持有 24 金。' +
+      (s.crown.legacy ? '傳承每筆補貼 1 金。' : '') + '<div>' + (wallets || '等待冒險者抵達') + '</div></div><div class="ch-grid">' +
+      cards.join('') + '</div>' + c.log.map(line => '<div class="ch-row">' + esc(line) + '</div>').join('');
+  }
+  const count = s => shops.filter(d => active(s,d)).length;
+  function draw(s,ctx,{ox,oy,scale}) {
+    if (!s.crown?.commerce) return;
+    ctx.save();
+    for (const d of shops) {
+      const b = active(s,d);
+      if (!b) continue;
+      const x = b.x + b.w, y = b.y + b.h;
+      const left = ox + ((x-y)*32 - 6)*scale, top = oy + ((x+y)*16 - 29)*scale;
+      function rect(color,i,j,w,h) {
+        ctx.fillStyle = color;
+        ctx.fillRect(left+i*scale,top+j*scale,w*scale,h*scale);
+      }
+      rect('#382434',0,0,13,13);
+      rect('#cc8951',1,1,11,10);
+      rect(d.color,2,2,9,8);
+      rect('#ffe7a4',1,1,10,1);
+      d.icon.forEach((bits,j) => {
+        for (let i=0;i<5;i++) if (bits & (16>>i)) rect('#fff2bd',4+i,4+j,1,1);
+      });
+      if (book(s)[d.id].branch) rect('#ffcd48',5,11,3,2);
+    }
+    ctx.restore();
+  }
+  BH.Commerce = { init, tick, act, html, count, draw };
+})();
+
+</script>
+<script>
+// ═══ crown.js ═══
+// 河谷長篇：在原有實體庫存、冒險、移民與師徒系統上記錄城市的選擇。
+(function(){
+  'use strict';
+  const B=globalThis.BH, S=B.Sim, I=S._, D=B.Data, DAY=I.TPD, C=B.Crown={};
+  C.eras=['舊渡口','鐘聲村','行旅市鎮','星燈之城','白榆王都'];
+  C.spells={
+    warm:['暖冬',4,'住宅不必燒柴也能取暖'],
+    ward:['守望',5,'為森林遠征提供庇護'],
+    bloom:['豐收',4,'已播種的麥田生長加快 65%，冬季休耕'],
+    heal:['療癒',3,'生病的居民每秒額外恢復一秒']
+  };
+  C.clans={elf:['林精靈','每天額外凝聚 1 魔力'],dwarf:['山矮人','奇觀各段工費減少 4 金'],river:['河靈','商隊異地停留時間減半']};
+  C.fairs=[['花冠祭','賜予一日豐收'],['河燈夜','下趟商隊多帶回 12 金'],['麵包節','旅人留下 18 金'],['星火節','賜予一日暖冬']];
+  C.skies=[['翡翠極光','收集星光，魔力 +6','引光入田，豐收一天'],['銀色流星','賣出星砂，金幣 +10','淬鍊盾牌，守望一天'],['月蝕','調製月露，療癒一天','接待觀星客，金幣 +8']];
+  C.routes={hill:['松嶺礦鎮','bread',4,'firewood',8,12,100],tide:['銀帆港','firewood',6,'ration',10,8,130],star:['長夜王都','wheat',6,'ironfit',1,18,170]};
+  C.wonder=[['青石鐘座','log',6,10],['星銅大鐘','ironfit',1,18],['琉璃尖塔','firewood',8,24]];
+  const ok=reason=>({ok:true,reason}), fail=reason=>({ok:false,reason});
+  const mana=(c,n)=>{c.mana=Math.min(30,c.mana+n);};
+  function record(s,text){
+    const b=I.firstOf(s,'belltower');
+    I.log(s,'good',text,b.x,b.y,'building',b.id);
+    const h=s.crown.history;
+    h.unshift({day:s.time.day,text}); if(h.length>32) h.pop();
+  }
+  C.init=s=>{
+    if(!s.crown) s.crown={gold:30,mana:5,era:0,day:s.time.day,cast:0,ready:0,history:[],festivals:[],orders:{},visits:0,
+      nextSky:s.time.day+2,sky:null,invite:'',families:[],work:0,wonder:0,ending:null,cart:null};
+    B.Forest?.init(s); B.Commerce?.init(s);
+  };
+  C.goals=s=>{
+    const c=s.crown;
+    switch(c.era){
+      case 0:return [['度過首冬',s.time.day,6,'home'],['找回鐘件',s.bell.parts,3,'forest']];
+      case 1:return [['開張商店',B.Commerce?.count(s)||0,2,'commerce'],['敲響魔法鐘',c.cast,1,'magic'],['舉辦節慶',c.festivals.length,1,'fair']];
+      case 2:return [['迎接異鄉家族',c.families.length,1,'kin'],['商隊往返',c.visits,2,'road'],['探索森林',s.forest.round?3:s.forest.depth,2,'forest']];
+      case 3:return [['戰勝森林首領',+(!!s.forest.cleared||!!s.forest.round),1,'forest'],['傳承老店',+!!c.legacy,1,'kin'],['四季節慶',c.festivals.length,4,'fair'],['白榆大鐘樓',c.wonder,3,'road']];
+      default:return [];
+    }
+  };
+  function advance(s){
+    const c=s.crown,g=C.goals(s);
+    if(!g.length || g.some(([,n,target])=>n<target)) return;
+    c.era++; c.gold+=12; mana(c,4);
+    record(s,'晉升「'+C.eras[c.era]+'」！王室送來 12 金與 4 魔力。');
+  }
+  C.settle=(s,r)=>{
+    const c=s.crown,k=c.invite;
+    if(!k)return;
+    c.invite=''; c[k]=true; r.hh.origin=k;
+    for(const id of r.ids){
+      const p=S.person(s,id); p.origin=k;
+      I.remember(s,p,'沿舊驛道走進河谷，聽見有人叫我的名字。');
+    }
+    c.families.push({name:r.hh.name,id:r.hh.id,origin:k,day:s.time.day});
+    record(s,C.clans[k][0]+'的'+r.hh.name+'家抵達。'+C.clans[k][1]+'。');
+  };
+  // 不動住宅、工地與已認領的貨物。
+  const supply=b=>b.state==='done'&&!b.unreach&&(I.isStore(b)||['market','inn','bakery','farm','lumber'].includes(b.key));
+  C.available=(s,k)=>s.buildings.reduce((n,b)=>n+(supply(b)?I.avail(b,k):0),0);
+  function pay(s,k,n){
+    if(C.available(s,k)<n)return false;
+    for(const b of s.buildings)if(supply(b)){
+      const take=Math.min(n,I.avail(b,k));
+      if(take>0) I.consume(s,b,k,take);
+      n-=take; if(!n)break;
+    }
+    return true;
+  }
+  const market=s=>s.buildings.find(b=>b.key==='market'&&b.state==='done'&&!b.unreach);
+  function send(s,k){
+    const c=s.crown,r=C.routes[k],b=market(s);
+    if(!r||c.cart)return fail('一次只能派出一輛馬車。');
+    if(!b)return fail('請先建好並接通市集。');
+    if(k==='star'&&!c.orders.hill)return fail('先完成一次松嶺礦鎮的交易。');
+    const e=s.map.landmarks.roadEntry,path=B.Path.find(s,b.door.x,b.door.y,e.x,e.y);
+    if(!path)return fail('市集與驛道不通。');
+    if(!pay(s,r[1],r[2]))return fail('公共庫存的'+D.GOODS[r[1]].name+'不足。');
+    c.cart={key:k,phase:'out',x:b.door.x+.5,y:b.door.y+.5,route:path,wait:0,bonus:c.bonus||0};
+    c.bonus=0; return ok('運往'+r[0]+'的馬車出發了。');
+  }
+  function cartStep(s){
+    const c=s.crown,a=c.cart,r=C.routes[a.key];
+    if(a.wait>0){a.wait--;return;}
+    const to=a.phase==='out'?s.map.landmarks.roadEntry:market(s)?.door;
+    if(!to){a.delay='等待重建市集';return;}
+    if(a.route.length&&B.Path.walkable(s,a.route[0].x|0,a.route[0].y|0)){
+      const next=a.route.shift();a.x=next.x;a.y=next.y;a.delay='';return;
+    }
+    if((a.x|0)!==to.x||(a.y|0)!==to.y){
+      a.route=B.Path.find(s,a.x|0,a.y|0,to.x,to.y)||[];
+      a.delay=a.route.length?'':'道路中斷，等待修復';return;
+    }
+    if(a.phase==='out'){a.phase='back';a.wait=r[6]*(c.river ? .5 : 1);return;}
+    const stores=s.buildings.filter(b=>!b.unreach&&I.accepts(b,r[3]));
+    const room=b=>Math.max(0,I.storeRoom(b,r[3]));
+    if(stores.reduce((n,b)=>n+room(b),0)<r[4]){
+      a.full=true;a.delay='倉庫需騰出 '+r[4]+' 格存放'+D.GOODS[r[3]].name;return;
+    }
+    let left=r[4];
+    for(const dest of stores){
+      const take=Math.min(left,room(dest));
+      if(take)I.produce(s,dest,r[3],take);
+      left-=take;if(!left)break;
+    }
+    c.gold+=r[5]+a.bonus;c.visits++;c.orders[a.key]=(c.orders[a.key]||0)+1;c.cart=null;
+    record(s,r[0]+'商隊帶回 '+(r[5]+a.bonus)+' 金、'+D.GOODS[r[3]].name+' × '+r[4]+'。');
+  }
+  function deed(s,key,n){
+    const c=s.crown,t=s.time;
+    if(Object.hasOwn(C.spells,key)){
+      const spell=C.spells[key],cost=spell[1]-(c.mage?1:0);
+      if(!s.flags.bellRestored)return fail('先找回三件鐘件。');
+      if(t.tick<c.ready||c.mana<cost)return fail('餘音未散或魔力不足。');
+      if(key==='bloom'&&t.season===3)return fail('冬天的土地仍在沉睡。');
+      c.mana-=cost;c.cast++;c.ready=t.tick+DAY/2;c[key+'Until']=t.tick+DAY;c.ring=t.tick;
+      I.firstOf(s,'belltower').busy=6;B.Bus.emit('bell:ring',{day:t.day,hour:t.hour});
+      return ok('敲響'+spell[0]+'之鐘，效力維持一日。');
+    }
+    if(key==='mage'&&!c.mage&&s.bell.parts&&c.gold>=12){
+      c.mage=true;c.gold-=12;mana(c,4);return ok('法師露恩進駐鐘樓，每次敲鐘少耗 1 魔力。');
+    }
+    if(key==='lamp'&&!c.lamps&&c.mage&&c.mana>=5){
+      c.lamps=true;c.mana-=5;return ok('沿路點起月光燈，夜間道路移速提高 35%。');
+    }
+    if(key==='invite'&&Object.hasOwn(C.clans,n)&&!c.invite&&!c[n]&&c.gold>=8){
+      c.gold-=8;c.invite=n;
+      if(s.people.length>=D.BAL.POP_CAP){
+        const hh=s.households.find(h=>!h.leaving);
+        if(!hh){c.gold+=8;c.invite='';return fail('尚無家庭接待訪客。');}
+        c[n]=true;c.invite='';c.families.push({id:hh.id,name:hh.name,origin:n,day:t.day,host:true});
+        return ok(hh.name+'家接待了'+C.clans[n][0]+'使節，學會他們的手藝。');
+      }
+      return ok('下次移民抵達時將迎來'+C.clans[n][0]+'。');
+    }
+    if(key==='withdraw'&&c.invite){c.gold+=8;c.invite='';return ok('撤回邀請，取回 8 金。');}
+    if(key==='seal'&&!c.legacy){
+      const b=S.building(s,+n);
+      if(!b?.shop||b.shop.gen<2)return fail('需一家已交棒的店。');
+      c.legacy=true;c.sign=I.shopName(b);return ok(c.sign+'成為傳承老店，每筆生意多賺 1 金。');
+    }
+    if(key==='fair'){
+      const f=C.fairs[t.season];
+      if(c.lastFair===t.year*4+t.season||c.gold<8)return fail('每季一次，需 8 金。');
+      if(I.foodStats(s).days<1||!pay(s,'bread',3))return fail('需要至少一天糧食和三份可用麵包。');
+      c.lastFair=t.year*4+t.season;c.gold-=8;c.fairUntil=t.tick+DAY;
+      if(!c.festivals.includes(t.season))c.festivals.push(t.season);
+      if(t.season===1)c.bonus=12;else if(t.season===2)c.gold+=18;
+      else c[t.season===0?'bloomUntil':'warmUntil']=t.tick+DAY;
+      for(const p of s.people)I.remember(s,p,'在鐘樓前一起慶祝'+f[0]+'。');
+      return ok(f[0]+'開幕！'+f[1]+'。');
+    }
+    if(key==='sky'&&c.sky&&['0','1'].includes(n)){
+      const i=c.sky.kind;
+      if(i===0&&n==='0')mana(c,6);
+      else if(i===1&&n==='0')c.gold+=10;
+      else if(i===2&&n==='1')c.gold+=8;
+      else c[['bloomUntil','wardUntil','healUntil'][i]]=t.tick+DAY;
+      c.sky=null;return ok(C.skies[i][0]+'：'+C.skies[i][1+(+n)]+'。');
+    }
+    if(key==='donate'&&c.cart?.full){
+      const a=c.cart,r=C.routes[a.key],fee=r[5]+a.bonus;
+      c.gold+=fee;c.visits++;c.orders[a.key]=(c.orders[a.key]||0)+1;c.cart=null;
+      return ok('商隊將回程貨物送給驛道旅人，帶回 '+fee+' 金。');
+    }
+    if(key==='cart'&&Object.hasOwn(C.routes,n))return send(s,n);
+    if(key==='build'&&c.era>=2&&!c.work&&c.wonder<3){
+      const [name,k,amt,fee]=C.wonder[c.wonder],price=fee-(c.dwarf?4:0);
+      if(c.gold<price||!pay(s,k,amt))return fail('金幣或公共建材不足。');
+      c.gold-=price;c.work=180;return ok('工匠團開始興建'+name+'。');
+    }
+    if(key==='finish'&&c.era===4&&!c.ending){
+      c.ending={day:t.day,pop:s.people.length,hauls:s.stats.haulsDone,visits:c.visits,sign:c.sign};
+      c.fairUntil=t.tick+DAY;c.ring=t.tick;
+      for(const p of s.people)I.remember(s,p,'在白榆大鐘樓下，見證城鎮點起第一千盞燈。');
+      B.Bus.emit('bell:ring',{day:t.day,hour:t.hour});
+      return ok('白榆大鐘樓落成。舊驛道的盡頭，終於又有了家。');
+    }
+    return fail('尚未符合條件。');
+  }
+  B.Actions.chronicle=(s,page,key)=>{
+    const ext=page==='forest'?B.Forest:page==='commerce'?B.Commerce:null;
+    const result=ext?ext.act(s,key):deed(s,...key.split(':'));
+    if(!ext&&result.ok)record(s,result.reason);
+    advance(s);return result;
+  };
+  C.tick=(s,dt)=>{
+    const c=s.crown,t=s.time;
+    if(c.day!==t.day){
+      c.day=t.day;mana(c,1+s.bell.parts+(c.elf?1:0));
+      if(s.flags.bellRestored)c.gold+=2;
+      if(t.day>=c.nextSky){
+        const kind=Math.floor(B.RNG.hash(s.seed,t.day,414)*3);
+        c.sky={kind};c.nextSky=t.day+2+Math.floor(B.RNG.hash(s.seed,t.day,318)*3);
+        record(s,C.skies[kind][0]+'出現了。下次天象前可在城誌選擇回應。');
+      }
+    }
+    B.Forest?.tick(s,dt);B.Commerce?.tick(s,dt);
+    if(c.cart)cartStep(s);
+    if(c.work&&--c.work===0){record(s,C.wonder[c.wonder][0]+'完工了。');c.wonder++;}
+    if(t.tick%50===0)advance(s);
   };
 })();
 
@@ -17381,13 +18021,14 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     if (!canvas) return;
     const r = canvas.getBoundingClientRect();
     cssW = Math.max(1, r.width); cssH = Math.max(1, r.height);
-    const dp = window.devicePixelRatio || 1;
+    // 手機只需雙倍解析度，避免每幀重畫三至四倍大的畫布。
+    const dp = Math.min(window.devicePixelRatio || 1, BH.touch ? 2 : Infinity);
     const w = Math.max(1, Math.round(cssW * dp)), h = Math.max(1, Math.round(cssH * dp));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     W = w; H = h; dprX = W / cssW; dprY = H / cssH;
     iscale = Math.max(1, Math.round(dp));
     ctx.imageSmoothingEnabled = false;
-    lastInnerW = window.innerWidth; lastInnerH = window.innerHeight; lastDpr = dp;
+    lastInnerW = window.innerWidth; lastInnerH = window.innerHeight; lastDpr = window.devicePixelRatio || 1;
   }
   function fixZoom() {
     const Z = D.ZOOMS, cam = app.camera;
@@ -17419,6 +18060,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
       cam.x = (c.x - c.y) * 32; cam.y = (c.x + c.y + 1) * 16;
       // 很大的螢幕（約 2560×1440 以上、系統沒有放大）：預設拉近一級，免得一開局就看到地圖外的黑邊、東西太小
       if (cam.zoom === 2 && W / iscale >= 2560 && H / iscale >= 1300 && D.ZOOMS.indexOf(3) >= 0) cam.zoom = 3;
+      if (BH.touch && Math.min(cssW, cssH) < 600) cam.zoom = 1;
       needCenter = false; camTarget = null;
     }
     // 別人（介面、輸入）直接改了鏡頭：放棄進行中的平滑移動
@@ -18921,11 +19563,13 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     drawGroundMarks(state);
     drawObjects();
     tb = performance.now(); sec.objects = tb - ta; ta = tb;
+    if (BH.Commerce?.draw) BH.Commerce.draw(state,ctx,{ox,oy,scale});
     drawSmoke(adt);
     drawNight(state);
     tb = performance.now(); sec.night = tb - ta; ta = tb;
     drawWeather(state, adt, dt);
     tb = performance.now(); sec.weather = tb - ta; ta = tb;
+    BH.Chronicle.draw(state,ctx,{ox,oy,scale});
     drawOverlays(state);
     sec.overlays = performance.now() - ta;
     stats.lights = lightN;
@@ -19646,7 +20290,56 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     if (!pan) { app.preview = null; previewTimer = 0; }
     cursor();
   }
+  // 只接管地圖上的手勢，面板和建造列仍由瀏覽器捲動。
+  // 第二指落下便取消原有筆畫，等所有手指都離開才可開始下一筆。
+  let finger = null, pinch = null;
+  function endTouch() {
+    finger = pinch = null;
+    dropDrag();
+    mouse.inside = false;
+    app.preview = null;
+  }
+  function touchMap(e) {
+    if (e.cancelable) e.preventDefault(); // 防止瀏覽器再合成一次滑鼠點擊
+    const pts = e.targetTouches;
+    if (!state() || app.modal || e.type === 'touchcancel') { endTouch(); return; }
+    if (pts.length >= 2) {
+      if (!pinch) endTouch();
+      const a = local(pts[0]), b = local(pts[1]);
+      const x = (a.x+b.x)/2, y = (a.y+b.y)/2;
+      const size = Math.max(1, Math.hypot(a.x-b.x, a.y-b.y));
+      if (!pinch || e.type !== 'touchmove') { pinch = { x, y, size }; return; }
+      Rn().panBy(pinch.x-x, pinch.y-y);
+      pinch.x = x; pinch.y = y;
+      const ratio = size / pinch.size;
+      if (ratio > 1.32 || ratio < 1/1.32) {
+        Rn().zoomStep(x, y, ratio > 1 ? 1 : -1);
+        pinch.size = size;
+      }
+      return;
+    }
+    if (pinch) { if (!pts.length) endTouch(); return; }
+    const point = pts[0] || e.changedTouches[0];
+    if (!point) { endTouch(); return; }
+    const pos = { clientX: point.clientX, clientY: point.clientY, target: canvas, button: 0, buttons: 1 };
+    if (e.type === 'touchstart') {
+      finger = point.identifier;
+      onDown(pos);
+      refreshPreview();
+    } else if (finger === point.identifier) {
+      if (e.type === 'touchmove') onMove(pos);
+      else {
+        // 輕點或拖動建築預覽都可放置，拆除仍只接受點按。
+        if (drag && drag.kind === 'click' && toolKind() === 'build') drag.moved = false;
+        if (drag && (drag.kind === 'paint' || drag.kind === 'rect')) onMove(pos);
+        onUp(pos);
+        endTouch();
+      }
+    }
+  }
+
   function releaseAll() {
+    if (finger !== null || pinch) endTouch();
     for (const k in keys) keys[k] = false;
     app.fadeRoofs = false;
     dropDrag();                            // 視窗失焦：鋪路、劃田、放置的拖曳都取消，不只是平移
@@ -19656,6 +20349,8 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
   In.init = function (cv, a) {
     canvas = cv; app = a;
     if (app.preview === undefined) app.preview = null;
+    for (const type of ['touchstart','touchmove','touchend','touchcancel'])
+      canvas.addEventListener(type, touchMap, { passive: false });
     canvas.addEventListener('mousedown', onDown);
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
@@ -19669,7 +20364,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     window.addEventListener('blur', releaseAll);
     // 介面換了工具：放棄進行中的拖曳與舊的預覽
     Bus.on('ui:tool', () => { if (drag && drag.kind !== 'pan') drag = null; app.preview = null; previewTimer = 0; cursor(); });
-    Bus.on('game:start', () => { drag = null; app.preview = null; hoverSent = ''; quiet = null; lastSpot = null; for (const k in keys) keys[k] = false; cursor(); });
+    Bus.on('game:start', () => { endTouch(); drag = null; app.preview = null; hoverSent = ''; quiet = null; lastSpot = null; for (const k in keys) keys[k] = false; cursor(); });
     cursor();
   };
 
@@ -19714,6 +20409,130 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
   In.back = back;
   In.cancel = function () { cancelDrag(); };
   In.dragging = () => !!drag;
+})();
+
+</script>
+<script>
+// ═══ chronicle.js ═══
+// 城誌：模擬資料只由 Actions 變更。
+(function(){
+  'use strict';
+  const B=globalThis.BH,C=B.Crown,I=B.Sim._;
+  const pages={home:'城史',forest:'遠征',commerce:'商街',magic:'鐘樓',kin:'家族',fair:'節慶',road:'商道'};
+  const seasons=['春','夏','秋','冬'];
+  function html(s,page,msg,esc){
+    const c=s.crown,t=s.time;
+    const btn=(key,label,disabled=false)=>`<button class="bh-btn" data-act="ch-act" data-key="${esc(key)}" ${disabled?'disabled':''}>${esc(label)}</button>`;
+    const link=(p,label)=>`<button class="bh-btn" data-act="chronicle" data-page="${p}" aria-pressed="${page===p}">${label}</button>`;
+    const board='<button class="bh-btn" data-act="ch-board">驛站委託板</button>';
+    const card=(name,detail,action='')=>`<section class="ch-card"><b>${name}</b><div>${detail}</div>${action}</section>`;
+    const grid=a=>'<div class="ch-grid">'+a.join('')+'</div>';
+    const each=(o,fn)=>grid(Object.entries(o).map(([k,v])=>fn(k,...v)));
+    const goods=(k,n)=>B.Data.GOODS[k].name+' '+C.available(s,k)+' / '+n;
+    const sky=c.sky&&C.skies[c.sky.kind];
+    const active=key=>c[key+'Until']>t.tick?' · 尚餘 '+Math.ceil((c[key+'Until']-t.tick)/10)+' 秒':'';
+    function home(){
+      const e=c.ending;
+      let out=e?card('終章　千燈歸港',`第 ${e.day+1} 日，${esc(e.sign)}的學徒點起河岸第一盞燈。遠方的馬車循著鐘聲過橋，${e.pop} 位居民一盞接一盞，把星河引回了舊渡口。<p>搬運 ${e.hauls} 趟　商隊歸來 ${e.visits} 次　王都的故事仍會繼續。</p>`,'<button class="bh-btn" data-act="album">翻開相簿</button>'):
+        c.era===4?card('加冕之夜','白榆大鐘樓已完工，請敲響最後一鐘。結局後仍可繼續經營。',btn('finish','點亮千燈')):
+        card('下一站　'+C.eras[c.era+1],['先安定糧食、柴火與住房，蓋好驛站，派人去水渠找回鐘件。','鐘聲招來旅人。用公共物資開店，選一天與全鎮一同慶祝。','給新鄰居留一間空屋。派商隊沿驛道遠行，讓冒險者探入林間。','留下老店的招牌，集齊四季回憶，讓鐘聲越過森林。'][c.era]+'　晉升獲 12 金、4 魔力。')+
+        grid(C.goals(s).map(([name,n,max,p])=>card(name+'　'+Math.min(n,max)+' / '+max,`<progress value="${n}" max="${max}"></progress>`,n>=max?'<span class="c-good">已完成</span>':p==='home'?'冬去春來時結算':!c.era?board:link(p,'前往'+pages[p]))));
+      if(sky)out+=card('天象 · '+sky[0],'下次天象前可選擇一次回應。',link('fair','觀星'));
+      return out+'<h3>城鎮大事記</h3>'+ (c.history.map(h=>`<div class="ch-row">第 ${h.day+1} 日　${esc(h.text)}</div>`).join('')||'當第一封邀請函送出，這裡便有了故事。');
+    }
+    function magic(){
+      const locked=!s.flags.bellRestored,wait=Math.max(0,Math.ceil((c.ready-t.tick)/10));
+      return card('晨曦凝露 · 每日 +'+(1+s.bell.parts+(c.elf?1:0))+' 魔力',locked?'修復鐘樓才能施法。鐘件 '+s.bell.parts+' / 3':'每日領取 2 金。鐘聲持續一日，間隔半日可再敲。'+(wait?' 餘音還有 '+wait+' 秒。':''),locked?board:'')+
+        each(C.spells,(k,name,cost,text)=>{
+          cost-=c.mage?1:0;
+          const winter=k==='bloom'&&t.season===3;
+          return card(name+'之鐘'+active(k),text,btn(k,winter?'休耕中':'敲鐘 · '+cost+' 魔力',locked||wait||c.mana<cost||winter));
+        })+grid([card('鐘樓法師 · 露恩','每次敲鐘少耗 1 魔力，入駐時帶來 4 魔力。',c.mage?'已入駐':btn('mage',s.bell.parts?'聘請 · 12 金':'先找回一件鐘件',!s.bell.parts||c.gold<12)),
+          card('月光燈','夜間沿路行走加快 35%。',c.lamps?'長明不熄':btn('lamp',c.mage?'點燈 · 5 魔力':'先聘請露恩',!c.mage||c.mana<5))]);
+    }
+    function fair(){
+      return (sky?card('天象 · '+sky[0],'下一次天象將在 '+(c.nextSky-t.day)+' 天後取代它。擇一回應。',btn('sky:0',sky[1])+btn('sky:1',sky[2])):card('觀星臺','距下次天象還有 '+(c.nextSky-t.day)+' 天。'))+
+        '<h3>四季慶典'+active('fair')+'</h3>每季一次，至少備糧一天。公共'+goods('bread',3)+
+        grid(C.fairs.map(([name,text],i)=>card(seasons[i]+' · '+name+(c.festivals.includes(i)?'　✓':''),text,i!==t.season?'':c.lastFair===t.year*4+i?'本季已舉辦':btn('fair','開幕 · 8 金與 3 麵包'))));
+    }
+    function kin(){
+      return card('遠方來信','準備空床，存糧須超過兩天，受邀家族會隨下一批移民抵達。滿員時改由本地家庭接待使節。',c.invite?btn('withdraw','撤回邀請 · 退還 8 金'):'')+
+        each(C.clans,(k,name,text)=>card(name,text,c[k]?esc(c.families.find(f=>f.origin===k).name)+'家已締盟':c.invite===k?'已寄信':btn('invite:'+k,'邀請 · 8 金',!!c.invite||c.gold<8)))+
+        '<h3>師徒傳承</h3>讓麵包坊收徒，待手藝學成並交棒，可選一家老店留名，往後每筆商街交易多得 1 金。'+
+        grid(s.buildings.filter(b=>b.shop).map(b=>card(esc(I.shopName(b))+' · 第 '+b.shop.gen+' 代',b.shop.masters.map(m=>esc(m.name)).join(' → '),c.legacy?'':btn('seal:'+b.id,'傳承招牌',b.shop.gen<2))))+
+        (c.legacy?'已授印 · '+esc(c.sign):'')+'<h3>居民名冊</h3>'+grid(s.households.map(h=>card(esc(h.name)+'家',h.members.map(id=>esc(B.Sim.person(s,id)?.name||'')).join('、'))));
+    }
+    function road(){
+      const a=c.cart;
+      return card(a?C.routes[a.key][0]+'商隊':'舊驛道',a?esc(a.delay)||(a.wait?'交易中 · '+a.wait+' 秒':a.phase==='out'?'正在出城':'正在返程'):'從市集出發，回城需倉庫空位。下趟額外收入 '+(+c.bonus||0)+' 金。',a?.full?btn('donate','捐出回程貨物，只收金幣'):'')+
+        each(C.routes,(k,name,g,n,r,m,fee,sec)=>{
+          const locked=k==='star'&&!c.orders.hill;
+          return card(name+' · '+(c.orders[k]||0)+' 趟',goods(g,n)+'　換 '+B.Data.GOODS[r].name+' × '+m+' 與 '+fee+' 金<br>異地停留 '+(c.river?sec/2:sec)+' 秒，另計車程。',btn('cart:'+k,locked?'先走松嶺商道':'裝車出發',locked||!!a));
+        })+'<h3>白榆大鐘樓</h3>晉升行旅市鎮後可動工，每段需 180 秒。'+grid(C.wonder.map(([name,k,n,fee],i)=>card((i+1)+' · '+name,goods(k,n)+'　'+(fee-(c.dwarf?4:0))+' 金',i<c.wonder?'已落成':i>c.wonder?'等待前段完工':c.work?'建造中 · '+c.work+' 秒':btn('build','開工',c.era<2))));
+    }
+    const body={home,magic,fair,kin,road,forest:()=>board+B.Forest.html(s,{btn,esc}),commerce:()=>B.Commerce.html(s,{btn,esc})};
+    return `<div class="bh-modal bh-full ch-modal">
+      <div class="bh-mhead">城誌 · ${C.eras[c.era]}<small>第 ${t.day+1} 日 · ${seasons[t.season]}</small><span>${c.gold} 金　${c.mana}/30 魔力</span></div>
+      <nav class="ch-tabs">${Object.keys(pages).map(p=>link(p,pages[p]+(p==='fair'&&sky?' ✦':''))).join('')}</nav>
+      <div class="bh-mbody bh-scroll">${body[page]()}</div>
+      <div class="bh-mfoot"><span>${esc(msg||'按 J 可開關城誌，翻閱時暫停。')}</span><button class="bh-btn" data-act="qb-close">關閉</button></div></div>`;
+  }
+
+
+  function draw(s,g,{ox,oy,scale}){
+    const c=s?.crown;
+    if(!c)return;
+    const t=s.time,m=s.map,a=c.cart,fest=c.fairUntil>t.tick;
+    if(!a&&!fest&&!c.mage&&!c.wonder&&!c.cast)return;
+    g.save();
+    const at=(x,y)=>g.setTransform(scale,0,0,scale,Math.round(ox+(x-y)*32*scale),Math.round(oy+(x+y)*16*scale));
+    const box=(x,y,w,h,color)=>{g.fillStyle=color;g.fillRect(x,y,w,h);};
+    const light=(x,y,r,color)=>{
+      const halo=g.createRadialGradient(x,y,0,x,y,r);
+      halo.addColorStop(0,color);halo.addColorStop(1,'transparent');
+      box(x-r,y-r,2*r,2*r,halo);
+      box(x-1,y-2,3,5,'#fff5bf');box(x-2,y,5,1,'#fff');
+    };
+    if((c.lamps||fest)&&t.night>.2){
+      let n=0;
+      for(let i=0;i<m.road.length;i++)if(m.road[i]&&++n%5===0){
+        at(i%m.w+.12,Math.floor(i/m.w)+.5);
+        box(-1,-13,2,13,'#573828');box(-3,-17,6,6,'#925225');
+        light(0,-14,22,fest?'#ff9949dd':'#79eeffcc');
+      }
+    }
+    if(a){
+      at(a.x,a.y);
+      box(-10,-6,21,5,'#723a24');box(-8,-13,17,7,'#cd7749');
+      box(-6,-15,13,3,'#ffda88');box(-1,-14,3,8,'#974531');
+      for(const x of [-7,6]){box(x-3,-5,6,6,'#35201e');box(x-1,-3,2,2,'#ebac5a');}
+    }
+    const b=I.firstOf(s,'belltower');
+    if(b){
+      if(c.mage){
+        at(b.door.x+.75,b.door.y+.5);
+        box(-4,-10,8,10,'#544789');box(-2,-14,5,5,'#ffd8ac');
+        box(-5,-15,11,2,'#a490ed');box(-2,-19,6,4,'#604491');box(0,-22,3,4,'#9581cf');
+        box(5,-11,1,11,'#b17e44');light(5,-12,8,'#74f2ff');
+      }
+      at(b.x+b.w/2,b.y+b.h/2);
+      if(c.wonder){
+        box(-2,-136,4,14,'#976039');box(-4,-135,8,3,'#ffcf65');
+        if(c.wonder>=2)box(-1,-146,2,12,'#ffd972');
+        if(c.wonder===3){
+          for(let j=-6;j<=6;j++)box(-5+Math.abs(j*.7|0),-149+j,11-2*Math.abs(j*.7|0),1,j<0?'#befaff':'#66aecf');
+          light(0,-149,22,'#9aeaffcc');
+        }
+      }
+      const pulse=t.tick-c.ring;
+      if(fest||pulse<80)for(let i=0;i<16;i++){
+        const r=i*Math.PI/8+t.t*.5;
+        light(Math.round(Math.cos(r)*42),Math.round(-86+Math.sin(r)*19-(t.t*7+i*4)%32),9,i%2?'#ffc552':'#88def7');
+      }
+    }
+    g.restore();
+  }
+  B.Chronicle={html,draw};
 })();
 
 </script>
@@ -20024,6 +20843,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
         <button class="bh-btn bh-spd" data-act="pause" data-r="bPause"${tipAttr('暫停／繼續（按空白鍵）')}>${ic('pause')}<kbd>空白</kbd></button>
         ${spd}
         <span class="bh-sep"></span>
+        <button class="bh-btn bh-spd ch-open" data-act="chronicle" data-r="journal"><b>城誌</b><kbd>J</kbd></button>
         <button class="bh-btn bh-spd" data-act="album" data-r="bAlbum"${tipAttr('街角相簿（按 P）', '每天傍晚五點，三個街角各留下一張照片。可以把兩個日子並排對照。')}>${ic('album')}<kbd>P</kbd></button>
         <button class="bh-btn bh-spd" data-act="menu" data-r="bMenu"${tipAttr('選單（Esc）', '存檔、讀檔、操作說明、文字大小。')}>${ic('menu')}<kbd>選單</kbd></button>
       </div>
@@ -20054,6 +20874,10 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     <div class="bh-phead" data-r="shead"></div>
     <div class="bh-sbody bh-scroll" data-r="sbody"></div>
   </div>
+  <div class="bh-touchtools" data-r="touchTools" hidden>
+    <button class="bh-btn" data-act="rotateTool" data-r="rotateTool">轉向</button>
+    <button class="bh-btn" data-act="stopTool">取消</button>
+  </div>
   <div class="bh-bottom" data-r="bottom">
     <div class="bh-plate bh-build bh-scroll" data-r="build"></div>
   </div>
@@ -20077,6 +20901,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
 
   function refreshTop(state, sum) {
     const T = state.time, f = sum.food;
+    els.journal.classList.toggle('news',!!state.crown.sky);
     setCls(els.icSeason, icCls(D.SEASONS[T.season].key));
     setText(els.day, `${sum.seasonName} 第 ${T.dayOfSeason + 1} 日`);
     setAttr(els.date, 'data-tip', `${sum.year > 1 ? '' : '第 1 年'}${sum.dayLabel}\n每季 3 日。現在是${T.night > 0.5 ? '夜裡' : '白天'}，天氣：${sum.weatherText}。\n一天從清晨 06:00 算起：午夜過後到清晨之前標「深夜」，仍算在這一日；紀事與結算也照這個算法。`);
@@ -20326,6 +21151,16 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
       if (ti && ti.terrainName) hint += `<span class="bh-dim">　滑鼠下：${esc(ti.terrainName)}${ti.featureName ? '・' + esc(ti.featureName) : ''}${ti.clear ? (ti.clear === 2 ? '（清完鋪路）' : '（已標記清除）') : tool.kind === 'clear' && ti.clearable ? '（可以清除：' + esc(D.CLEAR[ti.clearKind].name) + '）' : ''}</span>`;
     }
     if (hint && U.compact) { const cut = hint.indexOf('。'); if (cut > 0) hint = hint.slice(0, cut + 1) + (why ? `<span class="c-warn">　${esc(why)}</span>` : ''); }
+    if (BH.touch) {
+      const placing = tool.kind === 'build' && !D.BUILDINGS[tool.key]?.variable;
+      show(els.touchTools, tool.kind !== 'select');
+      show(els.rotateTool, placing);
+      if (placing) setText(els.rotateTool, '轉向 ' + ['↘','↙','↖','↗'][BH.rot(tool.rot)]);
+      if (hint) {
+        const how = placing ? '拖曳預覽，放開建造' : tool.kind === 'demolish' ? '點選拆除' : '拖曳劃出範圍';
+        hint = '<b>' + esc(cur?.name || '') + '</b>　' + (why ? esc(why) : how);
+      }
+    }
     show(els.hint, !!hint);
     if (hint) setHTML(els.hint, hint);
   }
@@ -20594,6 +21429,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
         `<div class="bh-dim">今天被拿走 ${c.served} 份。服務半徑內有 ${homes} 戶人家；驛站、診所與冒險者也來這裡拿。</div><div class="bh-faint">市集不收產出，只從存放處補貨；存糧低於儲糧線時不補糧。</div>`]);
     }
     if (c.key === 'belltower' && c.bell) {
+      secs.push(['magic','<button class="bh-btn" data-act="chronicle" data-page="magic">鐘樓魔法</button>']);
       secs.push(['bell', `<h4>${ic('bell')} 舊鐘（找回 ${c.bell.parts}／${c.bell.total} 件）</h4><ul class="bh-list">` + c.bell.names.map(n => `<li class="${n.done ? '' : 'bh-dim'}">${n.done ? ic('check') : '<span class="bh-box"></span>'} <b>${esc(n.name)}</b>　${n.done ? esc(n.text) : '還沉在' + esc(n.layerName) + '。'}</li>`).join('') + '</ul>' +
         (c.bell.next ? '<div class="bh-faint" style="margin-top:.3em">在驛站的委託板發「尋鐘」，隊伍會把鐘件抬回來裝上。</div>' : '<div class="c-good" style="margin-top:.3em">鐘修好了：每天清晨與傍晚各響一次。</div>')]);
     }
@@ -20773,7 +21609,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     const st = root.style, was = U.tiny;
     if (was) { root.classList.remove('bh-tiny'); st.setProperty('--ts', String(app.textScale)); }
     const fs = parseFloat(getComputedStyle(root).fontSize) || 13, bh = els.build.offsetHeight || 90, wide = (vw - (els.build.offsetWidth || 700)) / 2 > (els.left.offsetWidth || 300) + 20;
-    const room = vh - (els.top.offsetHeight || 40) - 14 - (wide ? 8 : bh + 18), on = room < fs * 18 && (vw < 1024 || vh < 640);
+    const room = vh - (els.top.offsetHeight || 40) - 14 - (wide ? 8 : bh + 18), on = (BH.touch && (vw < 700 || vh < 500)) || room < fs * 18 && (vw < 1024 || vh < 640);
     U.tinyKey = key; U.tiny = on;
     root.classList.toggle('bh-tiny', on);
     st.setProperty('--ts', String(on ? Math.min(app.textScale, TINY_TS) : app.textScale));
@@ -20879,8 +21715,9 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     h += `</div><div class="bh-mfoot"><span class="bh-faint" style="margin-right:auto">${esc(D.TITLE)}　${esc(D.SUBTITLE)}</span><span class="bh-faint">${esc(D.VERSION)}</span></div></div>`;
     return h;
   }
+  const gestures = '單指拖動地圖，雙指移動或縮放。左右滑動下方建造列，選好工具後單指拖曳施工，放開完成。';
   function helpHTML() {
-    let h = '<div class="bh-modal bh-wide"><div class="bh-mhead">操作說明</div><div class="bh-mbody bh-scroll bh-help"><h4>按鍵</h4><table class="bh-keys">';
+    let h = '<div class="bh-modal bh-wide"><div class="bh-mhead">操作說明</div><div class="bh-mbody bh-scroll bh-help"><h4>觸控</h4><p>' + gestures + '</p><h4>按鍵</h4><table class="bh-keys">';
     for (const k of KEYS) h += `<tr><td>${esc(k[0])}</td><td>${esc(k[1])}</td></tr>`;
     h += '</table><h4>怎麼玩</h4><ul>';
     h += '<li>從畫面下方的建造列選一樣東西，再到地圖上放置。土路、麥田、護樹、清除用拖曳的。</li>';
@@ -20908,7 +21745,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
   }
   function introHTML() {
     return '<div class="bh-modal"><div class="bh-mhead">河谷與舊鐘</div><div class="bh-mbody bh-scroll bh-story">' + INTRO.map(p => `<p>${esc(p)}</p>`).join('') +
-      `<p class="task">${esc(INTRO_TASK)}</p><p class="sub">${esc(INTRO_SUB)}</p></div><div class="bh-mfoot"><span class="bh-faint" style="margin-right:auto">遊戲暫停中</span><button class="bh-btn bh-primary" data-act="intro-go" data-autofocus>開始</button></div></div>`;
+      `<p class="task">${esc(INTRO_TASK)}</p><p>${BH.touch ? gestures+' 點上方「城誌」。' : '按 J 翻閱城誌。'}過冬後還能深入低語森林、迎接異鄉人，重建白榆大鐘樓。</p><p class="sub">${esc(INTRO_SUB)}</p></div><div class="bh-mfoot"><span class="bh-faint" style="margin-right:auto">遊戲暫停中</span><button class="bh-btn bh-primary" data-act="intro-go" data-autofocus>開始</button></div></div>`;
   }
   function summaryHTML(s) {
     s = s || {};
@@ -20949,7 +21786,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
       h += '</div>';
       if ((x.lines || []).length) h += '<ul class="bh-hl bh-explines">' + x.lines.map(l => `<li><span>${esc(l)}</span></li>`).join('') + '</ul>';
     }
-    h += '</div><div class="bh-mfoot"><span class="bh-faint" style="margin-right:auto">季節會繼續循環，可以一直玩下去。</span><button class="bh-btn bh-primary" data-act="sum-go" data-autofocus>繼續經營河谷</button></div></div>';
+    h += '</div><div class="bh-mfoot"><span class="bh-faint" style="margin-right:auto">打開城誌（J）展開鐘樓篇。</span><button class="bh-btn bh-primary" data-act="sum-go" data-autofocus>繼續經營河谷</button></div></div>';
     return h;
   }
   // ── 委託板：左欄水渠情報、中欄四個決定、右欄這一趟（資料全部來自 BH.Query.questBoard／questPreview）──
@@ -21189,12 +22026,12 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     } else {
       els.titleBox = null;
       ov.className = 'bh-overlay';
-      const keep = U.modal === 'quest' || U.modal === 'report' ? ov.querySelector('.bh-mbody') : null, top0 = keep ? keep.scrollTop : 0;
-      ov.innerHTML = U.modal === 'menu' ? menuHTML() : U.modal === 'help' ? helpHTML() : U.modal === 'intro' ? introHTML() : U.modal === 'quest' ? questHTML() : U.modal === 'report' ? reportHTML(U.modalArg) : U.modal === 'album' ? albumHTML() : summaryHTML(U.modalArg);
+      const keep = U.modal === 'chronicle' || U.modal === 'quest' || U.modal === 'report' ? ov.querySelector('.bh-mbody') : null, top0 = keep ? keep.scrollTop : 0;
+      ov.innerHTML = U.modal === 'chronicle' ? BH.Chronicle.html(BH.state,U.modalArg,U.chMsg,esc) : U.modal === 'menu' ? menuHTML() : U.modal === 'help' ? helpHTML() : U.modal === 'intro' ? introHTML() : U.modal === 'quest' ? questHTML() : U.modal === 'report' ? reportHTML(U.modalArg) : U.modal === 'album' ? albumHTML() : summaryHTML(U.modalArg);
       if (U.modal === 'album') guard('album', albumSync); else if (U.modal === 'summary') guard('sumphotos', paintSummary);
       if (keep && !focus) { const nb = ov.querySelector('.bh-mbody'); if (nb) nb.scrollTop = top0; }      // 在委託板上換選項時不要跳回最上面
     }
-    if (focus) { const f = ov.querySelector('[data-autofocus]'); if (f) try { f.focus({ preventScroll: true }); } catch (e) { /* 沒關係 */ } }
+    if (focus) { const f = ov.querySelector('[data-autofocus]'); if (f && !(BH.touch && f.tagName === 'INPUT')) try { f.focus({ preventScroll: true }); } catch (e) { /* 沒關係 */ } }
   }
   function modalEsc() {
     if (U.modal === 'title') { if (U.titleForm) { U.titleForm = false; renderModal(true); } else if (BH.state) closeModal(); }
@@ -21355,6 +22192,16 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
       case 'logToggle': U.logOpen = !U.logOpen; U.logSig = ''; U.tinyOpen = ''; U.measureAt = 0; if (U.logOpen) { U.ticks.forEach(k => k.el.remove()); U.ticks.length = 0; } break;
       case 'log': gotoLog(id); break;
       // 建造列
+      case 'rotateTool':
+        if (app.tool.kind === 'build') {
+          app.tool.rot = (BH.rot(app.tool.rot) + 1) & 3;
+          Bus.emit('ui:tool',app.tool);
+        }
+        break;
+      case 'stopTool':
+        app.tool = {kind:'select', key:null, rot:BH.rot(app.tool.rot)};
+        Bus.emit('ui:tool',app.tool);
+        break;
       case 'tool': {
         const cur = app.tool || {}, key = d.key || null;
         const rot = BH.rot(cur.rot);                 // 朝向跟著玩家走：換建築種類、放下工具再拿起來都不歸零
@@ -21382,6 +22229,13 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
       case 'dragonGo': if (!st) break; if (armed('dragonGo')) { U.confirm = null; act(A.dragonDismiss(st)); } else arm('dragonGo'); break;
       case 'bplan': if (st) act(d.v === 'brace' ? A.bridgeBrace(st) : A.bridgePlan(st, d.v), { brace: '開始備料了：趕在大水之前替橋加固。', raft: '決定了：先紮一條渡筏。', repair: '決定了：直接把橋修好。' }[d.v]); break;
       // 相簿
+      case 'chronicle': U.chMsg=''; openModal('chronicle',d.page || 'home'); break;
+      case 'ch-board': if (!openBoard(st)) { U.chMsg='請先建好驛站。'; renderModal(); } break;
+      case 'ch-act': {
+        const result=A.chronicle(st,U.modalArg,d.key);
+        U.chMsg=result?.reason || (result?.ok ? '已完成。':'目前無法執行。');
+        renderModal(); break;
+      }
       case 'album': albumOpen(); break;
       case 'al-spot': albumSpot(id); renderModal(true); break;
       case 'al-cmp': U.al.cmp = !U.al.cmp; U.al.on = 'j'; U.al.card = null; if (U.al.cmp && U.al.i === U.al.j) U.al.i = U.al.j ? 0 : 1; t.classList.toggle('on', U.al.cmp); albumSync(); break;
@@ -21421,6 +22275,10 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
     }
   }
   function onKey(e) {
+    if (e.code==='KeyJ' && !e.repeat && !U.rename && BH.state && (!U.modal || U.modal==='chronicle')) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (U.modal) closeModal(); else { U.chMsg=''; openModal('chronicle','home'); } return;
+    }
     if (!U.modal) {
       if (U.rename && e.target && e.target.dataset && e.target.dataset.r2 === 'rename') {      // 改名中：Enter 確定、Esc 取消；組字中的 Enter 交給輸入法
         if (!e.isComposing && e.keyCode !== 229 && (e.key === 'Enter' || e.key === 'Escape')) { endRename(e.key === 'Enter'); e.preventDefault(); }
@@ -21462,6 +22320,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
   UI.init = function (rootEl, appObj) {
     root = rootEl; app = appObj || BH.app;
     if (!root) return;
+    root.classList.toggle('bh-touch', BH.touch);
     if (NOSIM) { root.style.display = 'none'; root = null; return; }
     build();
     app.modal = false;
@@ -21531,6 +22390,12 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
       }
       U.lastDown = e.button === 0 ? { x: e.clientX, y: e.clientY, t, canvas: overCanvas } : null;
     }, true);
+    Bus.on('ui:tool', () => {
+      if (BH.touch && app.tool.kind !== 'select') {
+        if (app.selection) select(null);
+        U.tinyOpen = ''; U.logOpen = false; U.measureAt = 0;
+      }
+    });
     Bus.on('ui:select', () => { U.selAt = now(); });
     els.file.addEventListener('change', () => importFile(els.file.files && els.file.files[0]));
 
@@ -21632,6 +22497,7 @@ button.bh-chip:hover, button.bh-chip.on { background: rgba(134, 94, 56, .55); bo
   'use strict';
   const BH = globalThis.BH;
   const D = BH.Data;
+  BH.touch = navigator.maxTouchPoints > 0 || window.matchMedia('(any-pointer: coarse)').matches;
 
   // 介面與鏡頭的暫時狀態（不進存檔）
   const app = BH.app = {
