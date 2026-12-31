@@ -18001,12 +18001,18 @@ FG.registerView({
       tmpCol.copy(RV.fogTarget).multiplyScalar(0.55 + 0.45 * day);
       scene.fog.color.lerp(tmpCol, RV.fogMix);
       scene.background.lerp(tmpCol, RV.fogMix * 0.7);
-      var near = S.fogNear || 70, far = S.fogFar || 170;
-      scene.fog.near += ((RV.fogMix > 0.05 ? near : 70) - scene.fog.near) * Math.min(1, dt);
-      scene.fog.far += ((RV.fogMix > 0.05 ? far : 170) - scene.fog.far) * Math.min(1, dt);
-    } else if (scene.fog) {
-      scene.fog.near += (70 - scene.fog.near) * Math.min(1, dt);
-      scene.fog.far += (170 - scene.fog.far) * Math.min(1, dt);
+    }
+    if (scene.fog) {
+      // 霧深從鏡頭算起。先合併區域及天氣，再保護玩家及周圍地面。
+      const regional = RV.fogMix > 0.05;
+      const mist = FG.trail.sky(state).w === 2;
+      const distance = FG.camera.dist;
+      const near = mist ? distance + 4 : Math.max(distance + 4, regional ? S.fogNear || 70 : 70);
+      const far = mist ? distance + 64 : (regional ? S.fogFar || 170 : 170);
+      const blend = 1 - Math.exp(-dt * 2);
+      const fog = scene.fog;
+      fog.near = Math.max(distance + 4, fog.near + (near - fog.near) * blend);
+      fog.far = Math.max(fog.near + 60, fog.far + (far - fog.far) * blend);
     }
     // 進入新區域：顯示名稱橫幅
     if (zone && zone !== RV.zone) {
@@ -19487,7 +19493,6 @@ FG.registerView({
   sync(s){
     const w=T.sky(s).w;
     rain.visible=w===1||w===3;
-    if(w===2){FG.ctx.scene.fog.near=12;FG.ctx.scene.fog.far=58;}
     if(!rain.visible)return;
     FG.lighting.sun.intensity*=w===3?.55:.8;
     rain.position.set(s.player.x,0,s.player.z);
