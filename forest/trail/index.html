@@ -118,6 +118,7 @@
 #ui.tiny .hud-quickbar .qb span { display: none; }
 #ui.compact .fb-card { width: 70px; }
 #ui.compact .fb-help { display: none; }
+.fb-layout .worker-label, .fb-layout .station-label:not(.p3-label), .fb-layout .site-label { visibility:hidden; }
 
 /* src/view/hunting.css */
 /* 狩獵與區域畫面（工程師 A）：狩獵 HUD 開關、動物血條、飄字、除錯標籤、區域橫幅 */
@@ -5729,7 +5730,7 @@ FB.check = function (state, defId, gx, gz, rot, opts) {
     }
     if (!FG.world.isWalkableCell(state, x, z)) return fail('wall');
     if (!d.wild && !FG.world.isBaseLand(state, c.x, c.z)) return fail('land');   // wild（例如水車）：已開通的區域都可以
-    if (inSiteZone(c.x, c.z)) return fail('site');
+    if (!d.rail && inSiteZone(c.x, c.z)) return fail('site');
     if (nodeInCell(state, x, z)) return fail('node');
   }
   if (FG.medieval) { var mr = FG.medieval.checkPlace(state, defId, d, cells); if (mr) return fail(mr); }   // 第 2 期：數量上限、區域開通、緊鄰水面
@@ -8248,6 +8249,18 @@ function storeNear(state, x, z) {
   }
   return best ? { id: best, d: bd } : null;
 }
+// 拖曳取樣可能跨過多格，補成八方向連續線段。
+FG.rail.segment = function (from,to) {
+  var dx=to[0]-from[0], dz=to[1]-from[1], n=Math.max(Math.abs(dx),Math.abs(dz));
+  var cells=[];
+  for(var i=0;i<=n;i++) cells.push([from[0]+Math.round(dx*i/(n||1)),from[1]+Math.round(dz*i/(n||1))]);
+  return cells;
+};
+FG.rail.preview = function(state,c) {
+  var s=storeNear(state,c.x,c.z);
+  if(!s)return '請先建倉庫';
+  return (s.d<=RC().homeRadius?'倉庫站':'貨站')+' · 距倉庫 '+s.d.toFixed(1)+' 公尺';
+};
 FG.rail.isHome = function (state, it) {
   var c = FG.freebuild.itemCenter(it);
   var s = storeNear(state, c.x, c.z);
@@ -8293,8 +8306,7 @@ function buildNet(state) {
         if (nx < 0 || nz < 0 || nx >= n || nz >= n) continue;
         var key = nz * n + nx;
         if (!node[key]) continue;
-        // 同一座「貨站」內部（不是起點的其他貨站）不穿越：貨站只能是起點
-        if (node[key].station && !homes[node[key].id] && node[key].id !== it.id) continue;
+        // 貨站也能作為中繼站；只有倉庫站能結束路線。
         var w = (dx && dz ? Math.SQRT2 : 1) * C;
         if (dist[key] === undefined || dist[cur] + w < dist[key] - 1e-9) {
           if (dist[key] === undefined) open.push(key);
@@ -8413,7 +8425,8 @@ FG.rail.cartPos = function (state, id) {
 FG.rail.statusText = function (state, id) {
   var role = FG.rail.role(state, id);
   if (role === 'home') return '倉庫站：礦車在這裡把貨卸進倉庫';
-  if (role === 'cut') return '貨站：還沒用軌道連到倉庫站（倉庫 ' + RC().homeRadius + ' 公尺內的車站）';
+  if (role === 'cut') return Object.keys(FG.rail.net(state).homes).length ?
+    '軌道中斷：請檢查缺格與車站邊緣' : '缺倉庫站：請在倉庫 '+RC().homeRadius+' 公尺內建站';
   var c = state.rail.carts[id];
   var load = FG.inv.used(state, FG.rail.cartId(id));
   if (!c) return '貨站';
@@ -8493,6 +8506,55 @@ FG.registerSystem({
     }
   },
 });
+
+// 既有軌道及站體代價為零，空地為一；只規劃通過正常建造檢查的格子。
+FG.rail.plan = function(state,id) {
+  const F=FG.freebuild,W=FG.world,net=FG.rail.net(state);
+  const fail=text=>({ok:false,text});
+  if(!Object.keys(net.homes).length)return fail('倉庫 20 公尺內需要一座車站');
+  const source=F.get(state,id);
+  if(!source||!isStation(source)||FG.rail.role(state,id)!=='cut')return fail('車站已通車或不存在');
+  const key=(x,z)=>x+','+z;
+  const tracks=new Set(),goals=new Set(),seen=new Map(),queue=[];
+  for(const it of state.freebuild.items){
+    if(!isStation(it)&&!isRail(it))continue;
+    for(const c of F.cells(FG.DATA.freebuild[it.def],it.gx,it.gz,it.rot)){
+      const k=key(...c);
+      tracks.add(k);
+      if(net.homes[it.id])goals.add(k);
+      if(it.id===id){seen.set(k,null);queue.push(c);}
+    }
+  }
+  for(let i=0;i<queue.length;i++){
+    const cur=queue[i],k=key(...cur);
+    if(goals.has(k)){
+      const cells=[],cost={};
+      for(let c=cur;c;c=seen.get(key(...c)))if(!tracks.has(key(...c)))cells.push(c);
+      if(state.freebuild.items.length+cells.length>FG.DATA.freebuildConfig.maxItems)return fail('擺設格數不足');
+      for(const [item,n] of Object.entries(FG.DATA.freebuild.rail.cost))cost[item]=n*cells.length;
+      return {ok:true,cells,cost};
+    }
+    for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++){
+      const x=cur[0]+dx,z=cur[1]+dz,j=key(x,z);
+      if(seen.has(j)||!W.inBounds(x,z))continue;
+      seen.set(j,cur);
+      if(tracks.has(j))queue.splice(i+1,0,[x,z]);
+      else if(F.check(state,'rail',x,z,0).ok)queue.push([x,z]);
+    }
+  }
+  return fail('找不到可用通道，請清除障礙或調整站位');
+};
+FG.rail.connect=function(state,id,count){
+  const p=FG.rail.plan(state,id);
+  if(!p.ok)return p;
+  if(p.cells.length!==count)return {ok:false,text:'路線變動，請重新估價'};
+  if(!FG.inv.canAfford(state,FG.freebuild.payFrom(state),p.cost))return {ok:false,text:'材料不足，未鋪設'};
+  for(const [x,z] of p.cells){
+    const r=FG.freebuild.place(state,'rail',x,z,0);
+    if(!r.ok)return r;
+  }
+  return {ok:true,text:'已接通倉庫站，補鋪 '+count+' 格'};
+};
 
 })();
 
@@ -13710,7 +13772,7 @@ function updatePreview(state) {
   setGhostOk(res.ok);
   showFoot(res.cells || [], res.ok);
   var dd = D(FBV.sel);
-  if (res.ok) showTip(ctr.x, 2.4, ctr.z, '✔ 可以放置 <b>' + dd.icon + ' ' + dd.name + '</b><br><span class="sub">' + (touchUI() ? '按「✔ 確定放置」・' : '左鍵放置・R 旋轉・') + costChips(dd.cost) + '</span>', 'ok');
+  if (res.ok) showTip(ctr.x, 2.4, ctr.z, '✔ 可以放置 <b>' + dd.icon + ' ' + (dd.railStation ? FG.rail.preview(state,ctr) : dd.name) + '</b><br><span class="sub">' + (touchUI() ? '按「✔ 確定放置」・' : '左鍵放置・R 旋轉・') + costChips(dd.cost) + '</span>', 'ok');
   else showTip(ctr.x, 2.4, ctr.z, '✖ ' + FG.ui.esc(res.text), 'bad');
 }
 
@@ -13749,6 +13811,20 @@ FBV.select = function (defId) {
 // 手指點／拖地面只會移動預覽（預覽在手指上方一點，不被手指擋住），按面板上的「✔ 確定放置」才會蓋；
 // 「〰 連續擺放」開著時（只限路面、柵欄等 dragCats），拖曳經過的格子逐格擺放；拆除模式：點選擺設 → 按「🧹 拆除」確認
 function touchUI() { return !!(FG.touch && FG.touch.on()); }
+function railDrag(last,a) {
+  const from=last ? last.split(',').map(Number) : a;
+  for(const [x,z] of FG.rail.segment(from,a)) {
+    const it=FG.freebuild.itemAt(FG.state,x,z);
+    if(it && (D(it.def).rail || D(it.def).railStation)) continue;
+    const r=FG.cmd.placeFree('rail',x,z,FBV.rot);
+    if(!r.ok) {
+      FG.ui.toast('鋪軌中斷：'+r.text,'warn');
+      FBV.down=false; FBV.tdrag=null;
+      break;
+    }
+  }
+  checkCache.key='';
+}
 function isDragCat(defId) { return !!(defId && D(defId) && FG.DATA.freebuildConfig.dragCats.indexOf(D(defId).cat) >= 0); }
 FBV.touchAt = function (x, y) {
   var lift = FBV.sel && FG.touch ? FG.touch.CFG.buildLift : 0;
@@ -13758,6 +13834,10 @@ FBV.touchAt = function (x, y) {
 FBV.touchDown = function (x, y) {
   FBV.tdrag = { x: x, y: y, moved: false, last: '' };
   if (!FBV.demolish) FBV.touchAt(x, y);
+  if (!FBV.demolish && FBV.sel==='rail' && FBV.cont) {
+    const p=groundAt(FBV.mouse.x,FBV.mouse.y);
+    if(p) FBV.tdrag.start=anchorFor('rail',FBV.rot,p).join(',');
+  }
 };
 FBV.touchMove = function (x, y) {
   var d = FBV.tdrag;
@@ -13771,6 +13851,11 @@ FBV.touchMove = function (x, y) {
     var a = anchorFor(FBV.sel, FBV.rot, p);
     var k = a[0] + ',' + a[1];
     if (k === d.last) return;
+    if(FBV.sel==='rail') {
+      railDrag(d.last || d.start,a);
+      d.last=k;
+      return;
+    }
     d.last = k;
     if (FG.freebuild.check(FG.state, FBV.sel, a[0], a[1], FBV.rot).ok) FG.cmd.placeFree(FBV.sel, a[0], a[1], FBV.rot);
     checkCache.key = '';
@@ -13778,6 +13863,7 @@ FBV.touchMove = function (x, y) {
 };
 FBV.touchUp = function (x, y) {
   var d = FBV.tdrag;
+  if(d && d.moved && FBV.cont && FBV.sel==='rail') FBV.touchMove(x,y);
   FBV.tdrag = null;
   if (!d || !FBV.demolish) return;
   var p = groundAt(x, y);
@@ -13829,8 +13915,8 @@ FBV.rotate = function () { FBV.rot = (FBV.rot + 1) % 4; checkCache.key = ''; FG.
 // ── 選單面板 ──
 FG.registerPanel({
   id: 'freebuild', title: '🔨 自由建造（B）', hotkey: 'KeyB', order: 40,
-  onOpen: function () { FBV.demolish = false; FBV.demoSel = null; FBV.touchPlaced = false; checkCache.key = ''; },
-  onClose: function () { FBV.sel = null; FBV.demolish = false; FBV.demoSel = null; FBV.down = false; FBV.tdrag = null; FBV.cont = false; hidePreview(); },
+  onOpen: function () { document.body.classList.add('fb-layout'); FBV.demolish = false; FBV.demoSel = null; FBV.touchPlaced = false; checkCache.key = ''; },
+  onClose: function () { document.body.classList.remove('fb-layout'); FBV.sel = null; FBV.demolish = false; FBV.demoSel = null; FBV.down = false; FBV.tdrag = null; FBV.cont = false; hidePreview(); },
   render: function (el, state) {
     var list = FG.freebuild.list(state);
     var cats = FG.DATA.freebuildCategories;
@@ -13926,13 +14012,25 @@ FG.registerView({
         var a = anchorFor(FBV.sel, FBV.rot, p);
         var k = a[0] + ',' + a[1];
         if (k !== FBV.lastCell) {
+          if(FBV.sel==='rail'){
+            railDrag(FBV.lastCell,a);
+            FBV.lastCell=k;
+            return;
+          }
           FBV.lastCell = k;
           var r = FG.freebuild.check(FG.state, FBV.sel, a[0], a[1], FBV.rot);
           if (r.ok) FG.cmd.placeFree(FBV.sel, a[0], a[1], FBV.rot);
         }
       }
     });
-    window.addEventListener('pointerup', function () { FBV.down = false; });
+    window.addEventListener('pointerup', function (e) {
+      if(FBV.down && FBV.sel==='rail' && e.target===ctx.canvas) {
+        const p=groundAt(e.clientX,e.clientY);
+        if(p)railDrag(FBV.lastCell,anchorFor('rail',FBV.rot,p));
+      }
+      FBV.down=false;
+    });
+    window.addEventListener('pointercancel',function(){FBV.down=false;});
     document.addEventListener('pointerdown', function (e) {
       if (e.target !== ctx.canvas || !FG.ui.isOpen('freebuild')) return;
       if (e.pointerType === 'touch' && touchUI()) return;   // 觸控：交給 view/touch.js（單指移動預覽、雙指縮放）
@@ -17167,6 +17265,7 @@ function powerHtml(state) {
     '<div class="p3-pow-row one-line">♨ 蒸汽機 +' + pct(p.steam) + '（運轉中 ' + FG.steam.running(state) + ' 座，每座 +' + pct(FG.DATA.steamConfig.engineBonus) + '，最多算 ' + FG.steam.maxEngines(state) + ' 座）</div>' +
     '<div class="p3-pow-row one-line' + (p.sum > p.cap ? ' warn' : '') + '">合計 +' + pct(p.sum) + '，上限 +' + pct(p.cap) + (p.sum > p.cap ? '（已達上限）' : '') + '</div></div>';
 }
+let quote=null;
 FG.registerPanel({
   id: 'steam', title: '🚂 蒸汽與軌道（U）', hotkey: 'KeyU', order: 50, live: true, nonBlocking: true,
   canOpen: function (state) { return FG.hasFeature('steam'); },
@@ -17199,12 +17298,26 @@ FG.registerPanel({
       h += '<div class="card" data-key="s' + it.id + '"><div class="card-head">🚉 <b>' + (role === 'home' ? '倉庫站' : '貨站') + ' #' + it.id + '</b>' +
         (r ? ' <span class="muted">軌道 ' + Math.round(r.len) + ' 公尺</span>' : '') + '</div>' +
         '<div class="one-line p3-st" title="' + FG.ui.esc(FG.rail.statusText(state, it.id)) + '">' + FG.ui.esc(FG.rail.statusText(state, it.id)) + '</div>' +
+        (role==='cut' ? '<button class="btn" data-act="railPlan" data-arg="'+it.id+'">繞開建築，估算接軌</button>' +
+          (quote && quote.state===state && quote.id===it.id ? '<button class="btn primary" data-act="railConnect" data-arg="'+it.id+'">補鋪 '+quote.count+' 格 · 木板 '+quote.cost.plank+'、石材 '+quote.cost.stone+'</button>' : '') : '') +
         (role !== 'home' ? '<div class="p3-shelf">' + (chips || '<span class="muted">貨架是空的</span>') + '</div>' : '') + '</div>';
     });
     h += '</div><div class="muted">礦車累計送回倉庫 <b>' + FG.stats.get(state, 'rail.delivered') + '</b> 個、跑了 ' + FG.stats.get(state, 'rail.trips') + ' 趟。</div>';
     return h;
   },
   onAction: function (act, arg) {
+    if(act==='railPlan'){
+      const p=FG.rail.plan(FG.state,+arg);
+      quote=p.ok?{state:FG.state,id:+arg,count:p.cells.length,cost:p.cost}:null;
+      if(!p.ok)FG.ui.toast(p.text,'warn');
+      return true;
+    }
+    if(act==='railConnect' && quote && quote.id===+arg && quote.state===FG.state){
+      const r=FG.rail.connect(FG.state,+arg,quote.count);
+      FG.ui.toast(r.text,r.ok?'good':'warn');
+      quote=null;
+      return true;
+    }
     if (act === 'engineToggle') { FG.cmd.setEngine(parseInt(arg, 10)); FG.audio.play('ui'); return true; }
     return false;
   },
