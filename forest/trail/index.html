@@ -10565,7 +10565,7 @@ function thinkHauler(state, w) {
   if (focus !== 'sites') FG.craft.list(state).forEach(function (bid) { stationTasks(state, w, bid, tasks); });
   if (focus !== 'stations') siteTasks(state, w, tasks);
   // 滿倉也能直接把成品送至工地，不必先佔用倉庫。
-  if (focus==='all' && FG.inv.free(state,'storage')<=0) {
+  if (focus==='sites' || (focus==='all' && FG.inv.free(state,'storage')<=0)) {
     for (const bid of FG.craft.list(state)) {
       const cid=FG.craft.outId(bid);
       if (!FG.inv.used(state,cid) || claimedBy(state,'task:out:'+bid+':',w)) continue;
@@ -10575,7 +10575,13 @@ function thinkHauler(state, w) {
     }
   }
   if (pickTask(state, w, tasks)) return;
-  if (focus!=='sites') {
+  if (focus==='sites') {
+    // 工地暫時無法配送時只收成品，不挪用建材補加工站。
+    const spare=[];
+    FG.craft.list(state).forEach(bid=>stationTasks(state,w,bid,spare));
+    if (pickTask(state,w,spare.filter(t=>t.kind==='out'))) return;
+  }
+  {
     const help=FG.craft.list(state).filter(bid=>{
       const st=FG.craft.get(state,bid);
       return st && st.busy && !claimedBy(state,'assist:'+bid,w) && !FG.workers.operatorBonus(state,bid);
@@ -10584,7 +10590,7 @@ function thinkHauler(state, w) {
   }
   const msg = tasks.length ? '其他人已接單或道路不通' :
     FG.inv.free(state,'storage') <= 0 ? '滿倉，等可配送的材料' :
-    focus === 'sites' ? '工地等待可用材料' :
+    focus === 'sites' ? '工地缺料，暫無成品可收' :
     focus === 'stations' ? '加工站暫無可搬貨物' : '等原料或成品';
   setWait(w, 1, msg);
 }
@@ -20633,7 +20639,7 @@ function workerCard(state, w) {
       btn('mode', w.id + '|peddler', '🛒 小販（售價 +' + Math.round(FG.market.peddlerBonus(state) * 100) + '%）', w.mode === 'peddler', !pk) +
       (pk ? '<span class="muted">小販從倉庫領超過自動賣出門檻的貨，走到交易站賣</span>' : '<span class="muted">升到 ' + PDc.minLevel + ' 級可以當小販</span>') + '</div>';
     if (w.mode !== 'peddler') h += '<div class="wk-row"><span class="wk-k">搬運</span>' + btn('focus', w.id + '|all', '全部', w.focus === 'all') +
-      btn('focus', w.id + '|stations', '只顧加工站', w.focus === 'stations') + btn('focus', w.id + '|sites', '只送建造點', w.focus === 'sites') + '</div>';
+      btn('focus', w.id + '|stations', '只顧加工站', w.focus === 'stations') + btn('focus', w.id + '|sites', '工地優先，閒時收貨', w.focus === 'sites') + '</div>';
   }
   h += '<div class="wk-row"><span class="wk-k">優先</span>' + btn('prio', w.id + '|1', '高', w.prio === 1) + btn('prio', w.id + '|2', '中', w.prio === 2) + btn('prio', w.id + '|3', '低', w.prio === 3);
   h += btn('dismiss', String(w.id), WV.panelConfirm === w.id ? '確定解雇？' : '解雇', false, false) + '</div>';
