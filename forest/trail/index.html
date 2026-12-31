@@ -10008,6 +10008,7 @@ FG.workers.operatorBonus = function (state, bid) {
   var b = 0;
   var l = state.workers.list;
   for (var i = 0; i < l.length; i++) {
+    if (l[i].job === 'hauler' && l[i].st === 'assist' && l[i].claim === 'assist:'+bid) b += 0.15;
     if (l[i].job === 'carpenter' && l[i].station === bid && l[i].st === 'operate') b += FG.DATA.procConfig.station.operatorBonus * lvDef(l[i]).work;
   }
   return b;
@@ -10522,6 +10523,15 @@ function startTask(state, w, t) {
   w.task = t;
   w.lastKind = t.kind;
   w.claim = taskKey(t);
+  if (t.source) {
+    const a=FG.workers.approach(state,t.source);
+    return goTo(state,w,a.x,a.z,'take',0.4,'去'+nameOf(state,t.source)+'取貨直送工地');
+  }
+  if (t.kind === 'assist') {
+    const a=FG.workers.approach(state,t.b);
+    w.claim='assist:'+t.b;
+    return goTo(state,w,a.x,a.z,'assist',0.4,'去'+nameOf(state,t.b)+'支援加工');
+  }
   if (t.kind === 'out') {
     var a = FG.workers.approach(state, t.b);
     return goTo(state, w, a.x, a.z, 'take', 0.4, '去' + nameOf(state, t.b) + '取貨');
@@ -10554,7 +10564,24 @@ function thinkHauler(state, w) {
   var focus = w.focus || 'all';
   if (focus !== 'sites') FG.craft.list(state).forEach(function (bid) { stationTasks(state, w, bid, tasks); });
   if (focus !== 'stations') siteTasks(state, w, tasks);
+  // 滿倉也能直接把成品送至工地，不必先佔用倉庫。
+  if (focus==='all' && FG.inv.free(state,'storage')<=0) {
+    for (const bid of FG.craft.list(state)) {
+      const cid=FG.craft.outId(bid);
+      if (!FG.inv.used(state,cid) || claimedBy(state,'task:out:'+bid+':',w)) continue;
+      const direct=[];
+      siteTasks(state,w,direct,cid);
+      for(const t of direct){t.source=bid;t.pri=1;tasks.push(t);}
+    }
+  }
   if (pickTask(state, w, tasks)) return;
+  if (focus!=='sites') {
+    const help=FG.craft.list(state).filter(bid=>{
+      const st=FG.craft.get(state,bid);
+      return st && st.busy && !claimedBy(state,'assist:'+bid,w) && !FG.workers.operatorBonus(state,bid);
+    }).map(b=>({kind:'assist',b,pri:6}));
+    if (pickTask(state,w,help)) return;
+  }
   const msg = tasks.length ? '其他人已接單或道路不通' :
     FG.inv.free(state,'storage') <= 0 ? '滿倉，等可配送的材料' :
     focus === 'sites' ? '工地等待可用材料' :
@@ -10592,9 +10619,12 @@ function stTake(state, w, dt) {
   var t = w.task;
   if (!t) { w.st = 'think'; return dt; }
   var cid = FG.workers.cid(w);
-  var from = t.kind === 'out' ? FG.craft.outId(t.b) : 'storage';
+  var from = t.source ? FG.craft.outId(t.source) : t.kind === 'out' ? FG.craft.outId(t.b) : 'storage';
   var taken = 0;
-  w.msg = t.kind === 'out' ? '取出成品' : '從倉庫拿取';
+  if (t.source && !FG.inv.exists(state,from)) {
+    w.task=null;release(w);w.st='think';return dt;
+  }
+  w.msg = t.source ? '裝載工地建材' : t.kind === 'out' ? '取出成品' : '從倉庫拿取';
   var res = rateLoop(w, dt, function () {
     if (isFull(state, w)) return 'full';
     if (t.kind === 'out') {
@@ -10678,6 +10708,15 @@ function stepState(state, w, dt) {
     case 'fish': return stFish(state, w, dt);
     case 'take': return stTake(state, w, dt);
     case 'give': return stGive(state, w, dt);
+    case 'assist': {
+      const st=w.task && FG.craft.get(state,w.task.b);
+      w.msg='支援加工 +15%';
+      w.t+=dt;
+      if (!st || !st.busy || w.t>=1) {
+        w.task=null;release(w);w.st='think';w.t=0;
+      }
+      return 0;
+    }
     case 'operate': return stOperate(state, w, dt);
   }
   var jd = FG.workers.jobDefs[w.job];
