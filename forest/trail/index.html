@@ -10116,6 +10116,18 @@ function stBlocked(state, w, dt) {
   if (w.t < 2) return 0;
   var left = w.t - 2;
   w.t = 0;
+  // 滿倉時，手上的成品若正是工地缺料，直接轉送。
+  if (w.job === 'hauler' && w.focus !== 'stations' && FG.inv.free(state,'storage') <= 0) {
+    var direct = [];
+    siteTasks(state, w, direct, FG.workers.cid(w));
+    for (var t of direct) {
+      if (claimedBy(state, taskKey(t), w)) continue;
+      var dest = siteApproach(state, t.b);
+      if (goTo(state,w,dest.x,dest.z,'give',0.5,'直接送到'+nameOf(state,t.b))) {
+        w.task=t; w.claim=taskKey(t); return left;
+      }
+    }
+  }
   // 有空間了才回去存；工作被換掉也先把手上的東西存好
   w.st = FG.inv.free(state, 'storage') > 0 ? 'deposit' : 'blocked';
   return w.st === 'deposit' ? left : 0;
@@ -10414,7 +10426,12 @@ function stationTasks(state, w, bid, out) {
   var used = FG.inv.used(state, outId);
   var carry = FG.workers.carryCap(state, w);
   // 第 1 期：成品累積到 outBatch（或搬得動的量、或槽滿）就去取，不必等到整槽（原本要等滿一趟，產量低的站一次要等二十幾分鐘）
-  if (used > 0 && (used >= Math.min(carry, cap, WC().outBatch || Infinity) || FG.inv.free(state, outId) <= 0)) out.push({ kind: 'out', b: bid, pri: FG.inv.free(state, outId) <= 0 ? 0 : 2 });
+  // 未滿一批的零星成品留給空閒搬運工；滿倉時先送料騰出空間。
+  const room = FG.inv.free(state, 'storage');
+  const full = FG.inv.free(state, outId) <= 0;
+  const batch = used >= Math.min(carry, cap, WC().outBatch || Infinity);
+  if (room > 0 && used > 0 && (full || batch || w.job === 'hauler'))
+    out.push({ kind:'out', b:bid, pri:full ? 0 : batch ? 2 : 5 });
   var need = FG.craft.needs(state, bid);
   var s = FG.craft.get(state, bid);
   var reserve = FG.DATA.procConfig.station.inputReserve || {};
@@ -10426,7 +10443,7 @@ function stationTasks(state, w, bid, out) {
     out.push({ kind: 'in', b: bid, item: item, n: Math.min(need[item], have, carry), pri: s && s.status === 'lack' ? 1 : 2 });
   }
 }
-function siteTasks(state, w, out) {
+function siteTasks(state, w, out, source) {
   var sites = FG.build.openSites(state);
   var carry = FG.workers.carryCap(state, w);
   for (var i = 0; i < sites.length; i++) {
@@ -10434,7 +10451,7 @@ function siteTasks(state, w, out) {
     var rows = FG.build.progress(state, sites[i]);
     for (var r = 0; r < rows.length; r++) {
       var lack = rows[r].need - rows[r].have;
-      var have = FG.inv.count(state, 'storage', rows[r].item);
+      var have = FG.inv.count(state, source || 'storage', rows[r].item);
       if (lack > 0 && have > 0) out.push({ kind: 'site', b: sites[i], item: rows[r].item, n: Math.min(lack, have, carry), pri: 2 });
     }
   }
@@ -10476,7 +10493,11 @@ function thinkHauler(state, w) {
   if (focus !== 'sites') FG.craft.list(state).forEach(function (bid) { stationTasks(state, w, bid, tasks); });
   if (focus !== 'stations') siteTasks(state, w, tasks);
   if (pickTask(state, w, tasks)) return;
-  setWait(w, 2, '沒有搬運工作');
+  const msg = tasks.length ? '其他人已接單或道路不通' :
+    FG.inv.free(state,'storage') <= 0 ? '滿倉，等可配送的材料' :
+    focus === 'sites' ? '工地等待可用材料' :
+    focus === 'stations' ? '加工站暫無可搬貨物' : '等原料或成品';
+  setWait(w, 1, msg);
 }
 function thinkCarpenter(state, w) {
   w.task = null; release(w);
@@ -10515,6 +10536,7 @@ function stTake(state, w, dt) {
   var res = rateLoop(w, dt, function () {
     if (isFull(state, w)) return 'full';
     if (t.kind === 'out') {
+      if (carrying(state,w) >= FG.inv.free(state,'storage')) return 'full';
       var c = FG.inv.get(state, from);
       var items = c ? Object.keys(c.items).sort() : [];
       for (var i = 0; i < items.length; i++) {
@@ -10526,7 +10548,11 @@ function stTake(state, w, dt) {
     return FG.inv.transfer(state, from, cid, t.item, 1) === 1 ? true : 'empty';
   });
   if (!res.done) return 0;
-  if (t.kind === 'out') { toStore(state, w); return res.left; }
+  if (t.kind === 'out') {
+    if (carrying(state,w)) toStore(state, w);
+    else { release(w); w.task=null; w.st='think'; }
+    return res.left;
+  }
   if (carrying(state, w) <= 0) { w.task = null; release(w); w.st = 'think'; return res.left; }
   var dest = t.kind === 'site' ? siteApproach(state, t.b) : FG.workers.approach(state, t.b);
   if (!goTo(state, w, dest.x, dest.z, 'give', 0.5, '送到' + nameOf(state, t.b))) { w.task = null; release(w); toStore(state, w); }
