@@ -10617,10 +10617,15 @@ function pickTask(state, w, tasks) {
     (t.kind!=='out' || !sourceBusy(state,t.b,w)));
   // 緊急（輸出槽滿、缺料停工）優先；其餘輪流做不同種類的工作，避免建造點永遠等不到材料
   const waited=w.haulWait || {};
-  var score = function (t) { return t.pri - (waited[taskKey(t)] || 0)*0.5 + (t.pri >= 2 && t.kind === w.lastKind ? 1.5 : 0); };
+  // 同一類工地的多筆舊單不能把滿槽收貨、缺料補給全部擠掉。
+  function score(t) {
+    const age=(waited[taskKey(t)] || 0)*0.5;
+    const repeat=t.pri>=2 && t.kind===w.lastKind && age<5 ? 1.5 : 0;
+    return Math.max(0,t.pri-age)+repeat;
+  }
   tasks.sort(function (a, b) {
     var pa = spotOf(state, a.b), pb = spotOf(state, b.b);
-    return score(a) - score(b) || Math.hypot(pa.x - w.x, pa.z - w.z) - Math.hypot(pb.x - w.x, pb.z - w.z) || (a.b < b.b ? -1 : a.b > b.b ? 1 : 0);
+    return score(a) - score(b) || (waited[taskKey(b)] || 0) - (waited[taskKey(a)] || 0) || Math.hypot(pa.x - w.x, pa.z - w.z) - Math.hypot(pb.x - w.x, pb.z - w.z) || (a.b < b.b ? -1 : a.b > b.b ? 1 : 0);
   });
   for (var i = 0; i < tasks.length; i++) {
     if (startTask(state, w, tasks[i])) {
