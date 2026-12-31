@@ -4545,7 +4545,7 @@ FG.craft.hasCarrier = function (state, bid) {
   var l = state.workers.list;
   for (var i = 0; i < l.length; i++) {
     var w = l[i];
-    if (w.job === 'hauler' && w.mode !== 'peddler' && (w.focus || 'all') !== 'sites') return true;
+    if (w.job === 'hauler' && w.mode !== 'peddler') return true;
     if (w.job === 'carpenter' && w.station === bid) return true;
   }
   return false;
@@ -10497,13 +10497,22 @@ function stationTasks(state, w, bid, out) {
     out.push({ kind:'out', b:bid, pri:full ? 0 : batch ? 2 : 5 });
   var need = FG.craft.needs(state, bid);
   var s = FG.craft.get(state, bid);
+  if (!s || s.status==='full' || FG.craft.atTarget(state,bid)) return;
   var reserve = FG.DATA.procConfig.station.inputReserve || {};
   for (var item in need) {
     var have = FG.inv.count(state, 'storage', item) - (reserve[item] || 0);   // 倉庫保留安全庫存（做箭、磨利、建築要用）
+    const urgent = s.status==='lack' && s.lack && s.lack[item]>0;
+    if (urgent && w.job==='hauler' && have < s.lack[item]) {
+      for (const source of FG.craft.list(state)) {
+        if (source===bid || claimedBy(state,'task:out:'+source+':',w)) continue;
+        const available=FG.inv.count(state,FG.craft.outId(source),item);
+        if (available>0) out.push({kind:'in',source,b:bid,item,n:Math.min(available,need[item],carry),pri:0});
+      }
+    }
     if (have <= 0) continue;
     // 缺料時立即補；否則等需求累積到一定量再跑一趟
     if (need[item] < Math.min(carry, 8) && !(s && s.status === 'lack')) continue;
-    out.push({ kind: 'in', b: bid, item: item, n: Math.min(need[item], have, carry), pri: s && s.status === 'lack' ? 1 : 2 });
+    out.push({ kind: 'in', b: bid, item: item, n: Math.min(need[item], have, carry), pri: urgent ? 1 : 2 });
   }
 }
 function siteTasks(state, w, out, source) {
@@ -10525,7 +10534,7 @@ function startTask(state, w, t) {
   w.claim = taskKey(t);
   if (t.source) {
     const a=FG.workers.approach(state,t.source);
-    return goTo(state,w,a.x,a.z,'take',0.4,'去'+nameOf(state,t.source)+'取貨直送工地');
+    return goTo(state,w,a.x,a.z,'take',0.4,'去'+nameOf(state,t.source)+'取貨直送'+nameOf(state,t.b));
   }
   if (t.kind === 'assist') {
     const a=FG.workers.approach(state,t.b);
@@ -10576,10 +10585,10 @@ function thinkHauler(state, w) {
   }
   if (pickTask(state, w, tasks)) return;
   if (focus==='sites') {
-    // 工地暫時無法配送時只收成品，不挪用建材補加工站。
+    // 工地暫時無法配送時兼顧工廠補料與收貨。
     const spare=[];
     FG.craft.list(state).forEach(bid=>stationTasks(state,w,bid,spare));
-    if (pickTask(state,w,spare.filter(t=>t.kind==='out'))) return;
+    if (pickTask(state,w,spare)) return;
   }
   {
     const help=FG.craft.list(state).filter(bid=>{
@@ -10590,7 +10599,7 @@ function thinkHauler(state, w) {
   }
   const msg = tasks.length ? '其他人已接單或道路不通' :
     FG.inv.free(state,'storage') <= 0 ? '滿倉，等可配送的材料' :
-    focus === 'sites' ? '工地缺料，暫無成品可收' :
+    focus === 'sites' ? '工地與工廠暫無可搬物資' :
     focus === 'stations' ? '加工站暫無可搬貨物' : '等原料或成品';
   setWait(w, 1, msg);
 }
@@ -10630,7 +10639,7 @@ function stTake(state, w, dt) {
   if (t.source && !FG.inv.exists(state,from)) {
     w.task=null;release(w);w.st='think';return dt;
   }
-  w.msg = t.source ? '裝載工地建材' : t.kind === 'out' ? '取出成品' : '從倉庫拿取';
+  w.msg = t.source ? '裝載直送物資' : t.kind === 'out' ? '取出成品' : '從倉庫拿取';
   var res = rateLoop(w, dt, function () {
     if (isFull(state, w)) return 'full';
     if (t.kind === 'out') {
@@ -20639,7 +20648,7 @@ function workerCard(state, w) {
       btn('mode', w.id + '|peddler', '🛒 小販（售價 +' + Math.round(FG.market.peddlerBonus(state) * 100) + '%）', w.mode === 'peddler', !pk) +
       (pk ? '<span class="muted">小販從倉庫領超過自動賣出門檻的貨，走到交易站賣</span>' : '<span class="muted">升到 ' + PDc.minLevel + ' 級可以當小販</span>') + '</div>';
     if (w.mode !== 'peddler') h += '<div class="wk-row"><span class="wk-k">搬運</span>' + btn('focus', w.id + '|all', '全部', w.focus === 'all') +
-      btn('focus', w.id + '|stations', '只顧加工站', w.focus === 'stations') + btn('focus', w.id + '|sites', '工地優先，閒時收貨', w.focus === 'sites') + '</div>';
+      btn('focus', w.id + '|stations', '只顧加工站', w.focus === 'stations') + btn('focus', w.id + '|sites', '工地優先，兼送原料與收貨', w.focus === 'sites') + '</div>';
   }
   h += '<div class="wk-row"><span class="wk-k">優先</span>' + btn('prio', w.id + '|1', '高', w.prio === 1) + btn('prio', w.id + '|2', '中', w.prio === 2) + btn('prio', w.id + '|3', '低', w.prio === 3);
   h += btn('dismiss', String(w.id), WV.panelConfirm === w.id ? '確定解雇？' : '解雇', false, false) + '</div>';
